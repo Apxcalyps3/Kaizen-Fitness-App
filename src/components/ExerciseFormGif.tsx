@@ -1,0 +1,174 @@
+import React, { useEffect, useState } from 'react';
+import { ImageOff, Maximize2, X } from 'lucide-react';
+
+// Shift coral/red muscle highlights in the monochrome GIFs to deep emerald green
+// while keeping white backgrounds and grayscale bodies neutral.
+const GIF_EMERALD_FILTER = 'hue-rotate(150deg) saturate(0.9) contrast(1.08)';
+
+interface ExerciseFormGifProps {
+  src?: string;
+  alt: string;
+  compact?: boolean;
+  minimal?: boolean;
+  size?: 'default' | 'compact' | 'thumbnail';
+}
+
+export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
+  src,
+  alt,
+  compact = false,
+  minimal = false,
+  size,
+}) => {
+  const resolvedSize = size ?? (compact ? 'compact' : 'default');
+  const isThumbnail = resolvedSize === 'thumbnail';
+  const [loaded, setLoaded] = useState(false);
+  const [errored, setErrored] = useState(false);
+  const [enlarged, setEnlarged] = useState(false);
+
+  useEffect(() => {
+    setLoaded(false);
+    setErrored(false);
+  }, [src]);
+
+  useEffect(() => {
+    if (!enlarged) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEnlarged(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [enlarged]);
+
+  const showFallback = !src || errored;
+
+  const containerSizeClass = isThumbnail
+    ? 'h-16 w-16 shrink-0'
+    : resolvedSize === 'compact'
+      ? 'h-32 w-full'
+      : 'h-44 w-full';
+
+  return (
+    <>
+      {/* Inner GIF stage stays white so white-background GIFs blend seamlessly in both themes */}
+      <div
+        className={`relative bg-white border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden shadow-xs flex items-center justify-center ${containerSizeClass}`}
+      >
+        {showFallback ? (
+          isThumbnail ? (
+            <ImageOff className="h-5 w-5 text-slate-300" aria-hidden="true" />
+          ) : (
+            <div className="flex flex-col items-center justify-center text-center px-3 py-4 gap-1.5 text-slate-400">
+              <ImageOff className="h-6 w-6 text-slate-300" />
+              <span className="text-[11px] font-medium text-slate-500">
+                Demo preview unavailable
+              </span>
+            </div>
+          )
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setEnlarged(true);
+            }}
+            aria-label={
+              isThumbnail
+                ? `Zoom ${alt} form demonstration`
+                : `Enlarge ${alt} form demonstration`
+            }
+            className="relative w-full h-full flex items-center justify-center group focus:outline-none focus:ring-2 focus:ring-emerald-800/40"
+          >
+            {!loaded && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-slate-100 animate-pulse"
+              />
+            )}
+            <img
+              src={src}
+              alt={`${alt} form demonstration`}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setLoaded(true)}
+              onError={() => {
+                setErrored(true);
+                setLoaded(false);
+              }}
+              style={{ filter: GIF_EMERALD_FILTER }}
+              className={`max-h-full max-w-full object-contain transition-opacity duration-200 ${
+                loaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+            {loaded &&
+              (isThumbnail ? (
+                <span className="absolute bottom-1 right-1 inline-flex items-center justify-center p-1 rounded-md bg-emerald-900/85 text-white shadow-xs backdrop-blur-xs">
+                  <Maximize2 className="h-3 w-3" />
+                </span>
+              ) : (
+                <span
+                  className={`absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-lg bg-slate-900/75 text-white text-[10px] font-semibold backdrop-blur-xs whitespace-nowrap ${
+                    minimal ? 'p-1.5' : 'px-2 py-1'
+                  }`}
+                >
+                  <Maximize2 className="h-3 w-3" />
+                  {!minimal && 'Tap to zoom'}
+                </span>
+              ))}
+          </button>
+        )}
+      </div>
+
+      {enlarged && !showFallback && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${alt} enlarged form demonstration`}
+          onClick={() => setEnlarged(false)}
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  {alt}
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Form demonstration
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEnlarged(false)}
+                aria-label="Close enlarged GIF"
+                className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="bg-white p-4 flex items-center justify-center min-h-[260px]">
+              <img
+                src={src}
+                alt={`${alt} form demonstration enlarged`}
+                style={{ filter: GIF_EMERALD_FILTER }}
+                className="w-full max-w-[280px] aspect-square object-contain"
+              />
+            </div>
+            <div className="px-4 pt-3 pb-4 dark:border-t dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setEnlarged(false)}
+                className="w-full py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-bold min-h-[44px]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

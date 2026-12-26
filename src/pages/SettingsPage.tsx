@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import {
   Download,
+  Moon,
   RotateCcw,
+  Sun,
   Upload,
   Vibrate,
   Volume2,
@@ -56,9 +58,9 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold text-white">Settings</h2>
-        <p className="text-xs text-slate-400">
-          Preferences & offline backup management
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Settings</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Appearance, preferences & offline backup
         </p>
       </div>
 
@@ -67,22 +69,61 @@ export const SettingsPage: React.FC = () => {
           role="status"
           className={`p-3 rounded-xl text-xs font-medium border ${
             statusMessage.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
-              : 'bg-rose-500/10 border-rose-500/40 text-rose-300'
+              ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-300'
+              : 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/40 text-rose-700 dark:text-rose-300'
           }`}
         >
           {statusMessage.text}
         </div>
       )}
 
-      {/* Units & Rest */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+      {/* Appearance, Units & Rest */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4 shadow-xs">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold text-white">Weight Unit</div>
-            <div className="text-xs text-slate-400">Default display across plans</div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              Appearance
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Switch between light & dark mode
+            </div>
           </div>
-          <div className="grid grid-cols-2 bg-slate-950 border border-slate-800 rounded-xl p-1">
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
+            {([
+              { id: 'light', label: 'Light', icon: Sun },
+              { id: 'dark', label: 'Dark', icon: Moon },
+            ] as const).map(({ id, label, icon: Icon }) => {
+              const active = settings.theme === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updateSettings({ theme: id })}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    active
+                      ? 'bg-emerald-800 dark:bg-emerald-600 text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              Weight Unit
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Default display across plans
+            </div>
+          </div>
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
             {(['kg', 'lbs'] as const).map((unit) => {
               const active = settings.weightUnit === unit;
               return (
@@ -91,7 +132,9 @@ export const SettingsPage: React.FC = () => {
                   type="button"
                   onClick={() => updateSettings({ weightUnit: unit })}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase transition-colors ${
-                    active ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'
+                    active
+                      ? 'bg-emerald-800 dark:bg-emerald-600 text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {unit}
@@ -101,10 +144,12 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="space-y-2 pt-2 border-t border-slate-800/80">
+        <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
           <div>
-            <div className="text-sm font-semibold text-white">Default Rest Timer</div>
-            <div className="text-xs text-slate-400">
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              Default Rest Timer
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
               Applied when adding new exercises to a plan
             </div>
           </div>
@@ -118,8 +163,8 @@ export const SettingsPage: React.FC = () => {
                   onClick={() => updateSettings({ defaultRestSeconds: preset })}
                   className={`py-2 rounded-xl text-xs font-semibold border transition-colors min-h-[40px] ${
                     active
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-500'
-                      : 'bg-slate-950 text-slate-300 border-slate-800'
+                      ? 'bg-emerald-800 dark:bg-emerald-600 text-white border-emerald-800 dark:border-emerald-600'
+                      : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
                   {preset}s
@@ -131,28 +176,32 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Timer Feedback */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800/80">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-200 dark:divide-slate-800 shadow-xs">
         <button
           type="button"
           onClick={() => updateSettings({ soundEnabled: !settings.soundEnabled })}
           className="w-full p-4 flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3 text-left">
-            <Volume2 className="h-5 w-5 text-emerald-400 shrink-0" />
+            <Volume2 className="h-5 w-5 text-emerald-800 dark:text-emerald-400 shrink-0" />
             <div>
-              <div className="text-sm font-semibold text-white">Rest Timer Sound</div>
-              <div className="text-xs text-slate-400">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Rest Timer Sound
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 Play a chime when rest reaches 0:00
               </div>
             </div>
           </div>
           <div
             className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-              settings.soundEnabled ? 'bg-emerald-500' : 'bg-slate-700'
+              settings.soundEnabled
+                ? 'bg-emerald-800 dark:bg-emerald-600'
+                : 'bg-slate-300 dark:bg-slate-700'
             }`}
           >
             <div
-              className={`h-5 w-5 rounded-full bg-white transition-transform ${
+              className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
                 settings.soundEnabled ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
@@ -165,21 +214,25 @@ export const SettingsPage: React.FC = () => {
           className="w-full p-4 flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3 text-left">
-            <Vibrate className="h-5 w-5 text-emerald-400 shrink-0" />
+            <Vibrate className="h-5 w-5 text-emerald-800 dark:text-emerald-400 shrink-0" />
             <div>
-              <div className="text-sm font-semibold text-white">Haptic Feedback</div>
-              <div className="text-xs text-slate-400">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Haptic Feedback
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 Subtle vibration on Android when completing sets
               </div>
             </div>
           </div>
           <div
             className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-              settings.hapticsEnabled ? 'bg-emerald-500' : 'bg-slate-700'
+              settings.hapticsEnabled
+                ? 'bg-emerald-800 dark:bg-emerald-600'
+                : 'bg-slate-300 dark:bg-slate-700'
             }`}
           >
             <div
-              className={`h-5 w-5 rounded-full bg-white transition-transform ${
+              className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
                 settings.hapticsEnabled ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
@@ -188,10 +241,12 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Backup & Restore */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
         <div>
-          <div className="text-sm font-semibold text-white">Backup & Restore</div>
-          <div className="text-xs text-slate-400">
+          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+            Backup & Restore
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             Save your plans, custom exercises, and history as a JSON file
           </div>
         </div>
@@ -199,17 +254,17 @@ export const SettingsPage: React.FC = () => {
           <button
             type="button"
             onClick={handleExport}
-            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/50 text-xs font-semibold text-white min-h-[44px]"
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-700/50 dark:hover:border-emerald-500/50 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 text-xs font-semibold text-slate-800 dark:text-white min-h-[44px]"
           >
-            <Download className="h-4 w-4 text-emerald-400" />
+            <Download className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
             Export JSON
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/50 text-xs font-semibold text-white min-h-[44px]"
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-700/50 dark:hover:border-emerald-500/50 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 text-xs font-semibold text-slate-800 dark:text-white min-h-[44px]"
           >
-            <Upload className="h-4 w-4 text-emerald-400" />
+            <Upload className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
             Import JSON
           </button>
           <input
@@ -223,26 +278,26 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Reset */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
         {!confirmReset ? (
           <button
             type="button"
             onClick={() => setConfirmReset(true)}
-            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-semibold min-h-[44px]"
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-semibold min-h-[44px]"
           >
             <RotateCcw className="h-4 w-4" />
             Reset App Data to Defaults
           </button>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs text-rose-300 text-center font-medium">
+            <p className="text-xs text-rose-600 dark:text-rose-300 text-center font-medium">
               This will restore starter plans and erase custom data & history.
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="py-2.5 rounded-xl border border-slate-700 text-xs font-medium text-slate-200 min-h-[42px]"
+                className="py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium text-slate-700 dark:text-slate-200 min-h-[42px]"
               >
                 Cancel
               </button>
@@ -256,7 +311,7 @@ export const SettingsPage: React.FC = () => {
                     text: 'App reset to default starter data.',
                   });
                 }}
-                className="py-2.5 rounded-xl bg-rose-500 text-white text-xs font-bold min-h-[42px]"
+                className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold min-h-[42px]"
               >
                 Confirm Reset
               </button>
@@ -265,8 +320,8 @@ export const SettingsPage: React.FC = () => {
         )}
       </div>
 
-      <p className="text-center text-[11px] text-slate-500 pt-1">
-        Kaizen v1.0.0 · 100% Offline-First
+      <p className="text-center text-[11px] text-slate-400 dark:text-slate-500 pt-1">
+        Kaizen v1.2.0 · 100% Offline-First
       </p>
     </div>
   );
