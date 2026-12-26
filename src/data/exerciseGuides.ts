@@ -1040,4 +1040,396 @@ export const EXERCISE_GUIDES: Record<string, ExerciseGuide> = {
     ],
     commonMistake: 'Letting hips shoot high in the air or letting knees drift wide outward.',
   },
+
+  // Resistance Bands
+  'ex-band-pull-aparts': {
+    steps: [
+      'Hold a light band at chest height with arms straight and palms facing down or up.',
+      'Squeeze shoulder blades together to pull the band straight across your chest.',
+      'Pause briefly at full stretch, then return slowly while keeping mild tension.',
+    ],
+    commonMistake: 'Shrugging shoulders up toward your ears or arching the lower back.',
+  },
+  'ex-band-seated-row': {
+    steps: [
+      'Sit tall on the floor with legs extended and the band looped securely around mid-feet.',
+      'Pull elbows straight back past your ribs while drawing shoulder blades down and together.',
+      'Return smoothly forward without rounding your upper back or shrugging.',
+    ],
+    commonMistake: 'Rocking backward with momentum instead of rowing cleanly with the back.',
+  },
+  'ex-band-chest-press': {
+    steps: [
+      'Loop the band around a solid anchor (or upper back) and step forward into a staggered stance.',
+      'Keep ribs down and elbows at roughly 45°, holding handles right beside your chest.',
+      'Press both hands forward until arms extend, then control the band back to chest height.',
+    ],
+    commonMistake: 'Letting the band yank your elbows behind your torso or flaring wrists backward.',
+  },
+  'ex-band-face-pull': {
+    steps: [
+      'Anchor the band near face height and grip both sides with thumbs pointing back.',
+      'Pull the band toward your forehead, keeping elbows lifted at shoulder level.',
+      'Rotate forearms back at the peak squeeze, pause 1 second, and return under control.',
+    ],
+    commonMistake: 'Pulling too low toward the chest and missing the rear-delt external rotation.',
+  },
+  'ex-band-squat': {
+    steps: [
+      'Stand hip-width on the center of a long loop band and bring the top loop up onto your shoulders.',
+      'Brace your core, push hips back, and squat down keeping knees aligned over toes.',
+      'Drive upward evenly as band tension increases toward lockout.',
+    ],
+    commonMistake: 'Letting knees collapse inward or letting the band pull your chest forward.',
+  },
+  'ex-band-monster-walk': {
+    steps: [
+      'Place a mini band around your ankles (harder) or just above your knees (easier).',
+      'Drop into an athletic quarter-squat with chest tall and feet hip-width apart.',
+      'Step smoothly sideways leading with your knee and hip, then follow halfway to keep tension.',
+    ],
+    commonMistake: 'Bringing feet all the way together and losing tension on the band between steps.',
+  },
+  'ex-band-glute-kickback': {
+    steps: [
+      'Anchor a mini band around both ankles or loop a long band around one foot.',
+      'Hold a wall or bench for balance, keep torso tall, and brace your abs.',
+      'Kick one heel straight back squeezing the glute at top, then return smoothly.',
+    ],
+    commonMistake: 'Overarching the lower back to fake extra leg height behind you.',
+  },
+  'ex-band-bicep-curl': {
+    steps: [
+      'Stand solidly on the band with feet hip-width and grip the ends with palms forward.',
+      'Pin elbows snug against your ribs and curl upward smoothly against rising tension.',
+      'Squeeze biceps at the top and lower steadily without letting the band snap back.',
+    ],
+    commonMistake: 'Drifting elbows forward or leaning back to finish the top of the curl.',
+  },
+  'ex-band-tricep-pressdown': {
+    steps: [
+      'Loop a band over a high anchor and grip both sides with elbows tucked to your ribs.',
+      'Keep upper arms completely still as you press hands downward until elbows lock out.',
+      'Control the return back to roughly 90° elbow bend before starting the next rep.',
+    ],
+    commonMistake: 'Letting elbows flare outward or pushing down with shoulders and torso.',
+  },
+  'ex-band-assisted-pull-ups': {
+    steps: [
+      'Hitch a long loop band over the pull-up bar and securely place one foot or knee inside.',
+      'Hang tall with arms fully extended and engage lats by pulling shoulders down.',
+      'Pull chest smoothly toward the bar, pause briefly, and descend all the way down.',
+    ],
+    commonMistake: 'Bouncing rapidly off the bottom of the band instead of controlling each rep.',
+  },
+
+  // Towels & Sliders
+  'ex-towel-doorway-row': {
+    steps: [
+      'Secure a thick towel around a sturdy post, heavy door anchor, or secure knob.',
+      'Walk feet forward, lean back into a straight plank, and grip towel ends firmly.',
+      'Pull chest smoothly toward your hands squeezing upper back, then lower under control.',
+    ],
+    commonMistake: 'Using an unanchored or fragile door handle — always test anchor strength first.',
+  },
+  'ex-towel-pull-ups': {
+    steps: [
+      'Drape one or two sturdy towels evenly over a solid pull-up bar.',
+      'Grip the cloth firmly below the bar with stacked wrists and engage shoulders downward.',
+      'Pull smoothly until your hands reach shoulder level, then lower under tight grip control.',
+    ],
+    commonMistake: 'Letting your body swing wildly or dropping quickly out of the bottom position.',
+  },
+  'ex-sliding-hamstring-curl': {
+    steps: [
+      'Lie on your back on a smooth floor with heels resting on a folded towel or sliders.',
+      'Press shoulders into the mat and bridge hips straight up off the ground.',
+      'Slide heels smoothly inward toward your glutes keeping hips high, then extend back out.',
+    ],
+    commonMistake: 'Letting hips sag down to the floor while pulling heels inward.',
+  },
+  'ex-sliding-pike-bodysaw': {
+    steps: [
+      'Start in a strong forearm or high plank with feet resting on sliders or a towel.',
+      'Brace abs hard and keep ribs tucked down to protect your lower spine.',
+      'Glide backward slightly (bodysaw) or draw hips smoothly up with straight legs (pike).',
+    ],
+    commonMistake: 'Arching your lower back as feet slide backward.',
+  },
+  'ex-isometric-towel-curl': {
+    steps: [
+      'Step one foot into the middle of a sturdy towel and hold each end at waist level.',
+      'Set elbows tucked at your sides bent roughly 90° with palms turned up.',
+      'Pull upward as hard as you safely can against your own leg resistance for the timed hold.',
+    ],
+    commonMistake: 'Holding your breath rigidly — keep steady shallow breaths during max effort.',
+  },
+
+  // Hand Grippers, Forearms & Weighted Gear
+  'ex-hand-gripper-crush': {
+    steps: [
+      'Position one gripper handle deep along your palm crease with fingers wrapped around the other.',
+      'Crush the handles cleanly together until they touch or reach peak contraction.',
+      'Hold 1 second, then open slowly to maintain control before the next rep.',
+    ],
+    commonMistake: 'Gripping too low on the fingertips instead of seating the spring handle in the palm.',
+  },
+  'ex-dead-hang': {
+    steps: [
+      'Reach up to grab the pull-up bar with a full thumbless or wrapped overhand grip.',
+      'Allow your feet to clear the ground and settle into a calm, elongated hang.',
+      'Keep shoulders lightly drawn down or relaxed according to comfort and breathe slowly.',
+    ],
+    commonMistake: 'Swinging legs or jumping down hard while elbows are fully relaxed.',
+  },
+  'ex-pinch-grip-hold': {
+    steps: [
+      'Grip the smooth side of a bumper plate, dumbbell end, or heavy book using thumb and fingers.',
+      'Lift it cleanly just beside your hip with shoulders packed and torso upright.',
+      'Maintain steady crushing pinch force for the full hold and set down with control.',
+    ],
+    commonMistake: 'Leaning sideways or letting the object rest against your thigh to offload your grip.',
+  },
+  'ex-wrist-roller': {
+    steps: [
+      'Hold the roller straight out in front of you at shoulder or chest height with elbows soft.',
+      'Alternate crisp forward/backward wrist rotations to wind the rope all the way up.',
+      'Slowly unwind the weight back down using controlled reverse wrist turns.',
+    ],
+    commonMistake: 'Letting the weight plummet uncontrolled on the way down instead of resisting it.',
+  },
+  'ex-weighted-vest-push-ups': {
+    steps: [
+      'Fasten the weighted vest snugly so it hugs your chest without shifting mid-rep.',
+      'Set hands slightly wider than shoulders and squeeze glutes and abs into a rigid plank.',
+      'Lower chest cleanly toward the floor and press strongly back up to straight arms.',
+    ],
+    commonMistake: 'Letting hips sag downward under the added load of the vest.',
+  },
+  'ex-weighted-vest-squats': {
+    steps: [
+      'Stand shoulder-width apart with toes slightly angled out and vest strapped firmly.',
+      'Brace core, hinge hips back, and drop smoothly until thighs hit at least parallel.',
+      'Drive through mid-foot to stand completely tall before repeating.',
+    ],
+    commonMistake: 'Collapsing the chest forward or cutting depth short under extra vest weight.',
+  },
+  'ex-ankle-weight-leg-raises': {
+    steps: [
+      'Strap light ankle weights securely and lie flat with hands beside your hips.',
+      'Flatten your lower back firmly against the mat and brace your abs.',
+      'Lift straight legs up to 90° and lower slowly stopping just above the floor.',
+    ],
+    commonMistake: 'Letting the added ankle load arch your lower back off the floor.',
+  },
+  'ex-ankle-weight-donkey-kicks': {
+    steps: [
+      'Start on all fours with wrists under shoulders, knees under hips, and a flat spine.',
+      'Keep your working knee bent at 90° and drive the weighted heel toward the ceiling.',
+      'Squeeze your glute strongly at the top and lower smoothly without touching down hard.',
+    ],
+    commonMistake: 'Twisting your hips open sideways or arching the lower back at top extension.',
+  },
+  'ex-wrist-weight-shadow-boxing': {
+    steps: [
+      'Strap light wrist weights (0.5–1 kg) securely and adopt a light athletic boxing stance.',
+      'Keep hands near cheekbones, chin tucked, and elbows close to your ribs.',
+      'Snap crisp, controlled jabs, crosses, and hooks while staying light on your feet.',
+    ],
+    commonMistake: 'Snapping elbows violently into hyperextension with weighted punches.',
+  },
+
+  // Rings & Suspension Straps
+  'ex-ring-rows': {
+    steps: [
+      'Set rings around waist height, grip firmly, and walk feet forward into a rigid angled plank.',
+      'Pull shoulder blades back and drive elbows past ribs until rings touch your lower chest.',
+      'Pause briefly at top and lower under control keeping hips straight.',
+    ],
+    commonMistake: 'Dropping hips down first or jutting your chin forward to reach the rings.',
+  },
+  'ex-ring-dips': {
+    steps: [
+      'Press up to a strong support hold with locked elbows and rings pressed snug to your hips.',
+      'Lower smoothly forward-leaning until shoulders sit just below elbow height.',
+      'Drive upward strongly and rotate rings slightly outward at the top lockout.',
+    ],
+    commonMistake: 'Letting rings drift far away from your sides before building support stability.',
+  },
+  'ex-ring-push-ups': {
+    steps: [
+      'Set rings just above floor height and walk feet back into a tight hollow plank.',
+      'Lower your chest smoothly past the rings keeping forearms vertical and elbows tucked 45°.',
+      'Press back up cleanly keeping straps still and core locked tight.',
+    ],
+    commonMistake: 'Shrugging shoulders or flaring straps wildly outward during the descent.',
+  },
+  'ex-ring-ab-fallout': {
+    steps: [
+      'Stand facing away from low-set rings and lean straight into a braced angled plank.',
+      'Extend both arms slowly overhead keeping glutes squeezed and ribs tucked down.',
+      'Use your abs and lats to pull arms smoothly back underneath your chest.',
+    ],
+    commonMistake: 'Letting your lower back collapse into an arch at full extension.',
+  },
+  'ex-suspension-pike': {
+    steps: [
+      'Hook both feet securely into low straps and establish a steady high push-up plank.',
+      'Keep legs straight and pull hips sharply upward while pressing the floor away.',
+      'Lower smoothly back into a tight plank without letting hips dip below neutral.',
+    ],
+    commonMistake: 'Bending the knees into a tuck instead of drawing straight legs upward.',
+  },
+
+  // Parallettes & Wall
+  'ex-parallette-deficit-push-ups': {
+    steps: [
+      'Place parallettes shoulder-width apart and grip firmly with neutral wrists.',
+      'Drop smoothly until your chest sinks clearly below the handles for a deep stretch.',
+      'Drive back upward to full lockout while keeping your body completely straight.',
+    ],
+    commonMistake: 'Sinking into the bottom with flared shoulders instead of controlled chest tension.',
+  },
+  'ex-parallette-tuck-planche': {
+    steps: [
+      'Grip parallettes solidly with arms locked straight and shoulders actively pushed down.',
+      'Lean torso forward until shoulders sit clearly in front of your wrists.',
+      'Tuck knees tightly to chest, balance smoothly, and hold with straight elbows.',
+    ],
+    commonMistake: 'Bending elbows to fake balance instead of building straight-arm shoulder lean.',
+  },
+  'ex-wall-handstand-hold': {
+    steps: [
+      'Kick or walk feet smoothly up the wall into an aligned handstand with hands stacked under shoulders.',
+      'Press tall through your shoulders, keep ribs tucked in, and squeeze glutes and legs.',
+      'Look gently between your thumbs and breathe steadily throughout the timed hold.',
+    ],
+    commonMistake: 'Allowing the lower back to sag into a deep banana arch against the wall.',
+  },
+  'ex-wall-angels': {
+    steps: [
+      'Stand with heels a few inches from a wall and gently flatten lower back, shoulder blades, and head against it.',
+      'Raise elbows to shoulder height in a goalpost shape trying to keep wrists near the wall.',
+      'Slide arms slowly upward and back down while breathing calmly and keeping ribs down.',
+    ],
+    commonMistake: 'Popping the ribcage forward off the wall just to force arms higher.',
+  },
+
+  // Medicine & Swiss Ball
+  'ex-med-ball-slams': {
+    steps: [
+      'Hold a non-bounce medicine ball at chest level with feet shoulder-width apart.',
+      'Reach tall overhead onto the balls of your feet, bracing your abs.',
+      'Drive hips back and slam the ball explosively straight between your feet, catching it low.',
+    ],
+    commonMistake: 'Using only your arms instead of snapping hips downward with full-body power.',
+  },
+  'ex-wall-balls': {
+    steps: [
+      'Hold the ball close under your chin facing a sturdy wall about arm-length away.',
+      'Drop smoothly into a deep squat with chest tall and elbows tucked.',
+      'Drive upward explosively, toss the ball to your wall target, and catch straight back into the next squat.',
+    ],
+    commonMistake: 'Standing too close to the wall or letting heels lift during the squat.',
+  },
+  'ex-swiss-ball-hamstring-curl': {
+    steps: [
+      'Lie on your back with calves and heels resting comfortably on top of a Swiss ball.',
+      'Bridge hips cleanly upward so torso and thighs form one straight line.',
+      'Curl heels toward your glutes rolling the ball in, then extend back smoothly.',
+    ],
+    commonMistake: 'Dropping hips down toward the floor as soon as you curl the ball inward.',
+  },
+  'ex-swiss-ball-stir-the-pot': {
+    steps: [
+      'Place forearms solidly on a stability ball and walk feet back into a wide braced plank.',
+      'Squeeze glutes and brace abs tight so your hips never sag or wobble.',
+      'Move forearms slowly in small controlled circles clockwise, then switch direction.',
+    ],
+    commonMistake: 'Rolling the ball far away and allowing your lower back to hyperextend.',
+  },
+  'ex-swiss-ball-pike': {
+    steps: [
+      'Balance shins or tops of feet on the stability ball in a strong straight-arm plank.',
+      'Brace core hard, press through your shoulders, and lift hips high into a crisp V shape.',
+      'Pause briefly at the top, then roll slowly back into neutral plank.',
+    ],
+    commonMistake: 'Rushing with momentum and swinging the ball erratically back and forth.',
+  },
+
+  // Specialty Gym Bars & Conditioning
+  'ex-trap-bar-deadlift': {
+    steps: [
+      'Step centered inside the trap bar with feet hip-width and grip the neutral handles firmly.',
+      'Drop hips slightly, pack lats down, keep chest tall, and flatten your back.',
+      'Drive forcefully straight up through your legs to tall lockout, then hinge cleanly back down.',
+    ],
+    commonMistake: 'Letting your lower back round off the floor or jerking the handles suddenly.',
+  },
+  'ex-ez-bar-curl': {
+    steps: [
+      'Grip the angled inner or outer bends of the EZ bar to keep wrists comfortable.',
+      'Keep elbows locked close to your sides and curl smoothly toward upper chest.',
+      'Pause 1 second squeezing biceps, then lower under slow control to full arm extension.',
+    ],
+    commonMistake: 'Swinging hips forward to launch the bar up past the sticking point.',
+  },
+  'ex-sled-push': {
+    steps: [
+      'Place hands firmly on high or low sled poles with arms extended and shoulders locked.',
+      'Lean body forward at about 45° keeping spine completely neutral and head aligned.',
+      'Drive short, crisp, powerful steps pushing forcefully through the balls of your feet.',
+    ],
+    commonMistake: 'Standing too upright or bending elbows and turning it into an awkward arm push.',
+  },
+  'ex-assault-bike': {
+    steps: [
+      'Adjust seat height so your leg retains a slight soft bend at the bottom of each pedal stroke.',
+      'Grip moving handles lightly and sit tall with relaxed shoulders.',
+      'Coordinate smooth alternating pushes and pulls with arms while driving steadily through the pedals.',
+    ],
+    commonMistake: 'Setting the seat way too low or relying only on legs while neglecting arm drive.',
+  },
+  'ex-stair-climber': {
+    steps: [
+      'Step onto the moving stairs placing your whole foot solidly on each step.',
+      'Keep torso tall with only a subtle natural forward lean and rest hands lightly for balance.',
+      'Drive evenly through glutes and quads with steady breathing across the full interval.',
+    ],
+    commonMistake: 'Draping body weight heavily onto the side rails to cheat the workload.',
+  },
+
+  // Foam Roller & Mobility
+  'ex-foam-roller-thoracic': {
+    steps: [
+      'Lie back with the foam roller positioned horizontally across your mid-to-upper back.',
+      'Support your head gently with fingers interlaced behind ears and knees bent flat.',
+      'Exhale softly while gently arching upper back over the roller, moving smoothly one segment at a time.',
+    ],
+    commonMistake: 'Rolling deeply onto the unsupported lower lumbar spine.',
+  },
+  'ex-foam-roller-quad-glute': {
+    steps: [
+      'Rest one or both front thighs (or glutes) gently onto the foam roller supporting weight with arms.',
+      'Roll slowly along the muscle belly from above the knee toward the hip.',
+      'Pause 15–20 seconds on tender spots while taking slow relaxed breaths.',
+    ],
+    commonMistake: 'Speeding frantically back and forth over tight areas while holding tension.',
+  },
+  'ex-band-shoulder-dislocates': {
+    steps: [
+      'Hold a light band or broomstick with a wide overhand grip in front of your hips.',
+      'Keep elbows straight, shoulders relaxed, and core braced so ribs stay tucked.',
+      'Arc the band smoothly overhead and behind your back only as far as stays pain-free, then return.',
+    ],
+    commonMistake: 'Using a grip that is too narrow, forcing shoulders to bend or flare painfully.',
+  },
+  'ex-worlds-greatest-stretch': {
+    steps: [
+      'Step forward into a deep low lunge keeping your back leg long and strong.',
+      'Drop your inside elbow smoothly toward your front instep to open hips.',
+      'Rotate your chest open toward the front knee and reach that same arm straight toward the ceiling.',
+    ],
+    commonMistake: 'Rushing through the rotation without pausing to breathe into each end position.',
+  },
 };

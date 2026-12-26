@@ -39,6 +39,7 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
     stepEntries,
     bodyProfile,
     weightEntries,
+    settings,
     setStepsForDate,
     incrementStepsForDate,
     updateDailyStepTarget,
@@ -92,7 +93,12 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
       if (cancelled) return;
       setHcStatus(status);
 
-      if (status.available && !autoSyncedRef.current) {
+      if (
+        status.available &&
+        settings.healthConnectAutoSync &&
+        settings.syncSteps &&
+        !autoSyncedRef.current
+      ) {
         autoSyncedRef.current = true;
         const granted = await hasStepPermission();
         if (cancelled || !granted) return;
@@ -109,7 +115,12 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [todayKey, syncHealthConnectSteps]);
+  }, [
+    todayKey,
+    settings.healthConnectAutoSync,
+    settings.syncSteps,
+    syncHealthConnectSteps,
+  ]);
 
   const handleSyncHealthConnect = async () => {
     if (syncing) return;
@@ -157,7 +168,7 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
   const dashOffset = circumference * (1 - ringRatio);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
+    <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -189,13 +200,24 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
             className="h-full w-full -rotate-90"
             aria-hidden="true"
           >
+            {isDark && (
+              <defs>
+                <filter id="kaizen-steps-glow" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="2.2" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+            )}
             <circle
               cx="42"
               cy="42"
               r={radius}
               fill="none"
-              stroke={isDark ? '#1e293b' : '#e2e8f0'}
-              strokeWidth="8"
+              stroke={isDark ? 'rgba(255,255,255,0.08)' : '#e2e8f0'}
+              strokeWidth="7.5"
             />
             <circle
               cx="42"
@@ -203,10 +225,11 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
               r={radius}
               fill="none"
               stroke={isDark ? '#10b981' : '#065f46'}
-              strokeWidth="8"
+              strokeWidth="7.5"
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
+              filter={isDark ? 'url(#kaizen-steps-glow)' : undefined}
               className="transition-all duration-300"
             />
           </svg>
@@ -298,7 +321,7 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
         <button
           type="button"
           onClick={() => incrementStepsForDate(selectedDate, 500)}
-          className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-xs font-semibold text-emerald-900 dark:text-emerald-300 min-h-[40px] shrink-0"
+          className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 text-xs font-semibold text-emerald-900 dark:text-emerald-300 min-h-[40px] shrink-0"
         >
           <Plus className="h-3.5 w-3.5" />
           500
@@ -306,7 +329,7 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
         <button
           type="button"
           onClick={() => incrementStepsForDate(selectedDate, 1000)}
-          className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-xs font-semibold text-emerald-900 dark:text-emerald-300 min-h-[40px] shrink-0"
+          className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 text-xs font-semibold text-emerald-900 dark:text-emerald-300 min-h-[40px] shrink-0"
         >
           <Plus className="h-3.5 w-3.5" />
           1,000
@@ -320,11 +343,11 @@ export const DailyStepsCard: React.FC<DailyStepsCardProps> = ({
             value={customInput}
             onChange={(e) => setCustomInput(e.target.value)}
             placeholder="Set total steps"
-            className="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 min-h-[40px] focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-500 tabular-nums"
+            className="flex-1 min-w-0 px-3 py-2 rounded-full bg-slate-50 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 min-h-[40px] focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-400 tabular-nums"
           />
           <button
             type="submit"
-            className="px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[40px] shrink-0"
+            className="px-3.5 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[40px] shrink-0"
           >
             Set
           </button>

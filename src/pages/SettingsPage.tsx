@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   Bell,
   Download,
+  ExternalLink,
   Mic,
   Moon,
+  RefreshCw,
   RotateCcw,
   Sun,
   Upload,
@@ -13,6 +16,19 @@ import {
 import { useFitnessStore } from '../store/useFitnessStore';
 import { REST_PRESETS } from '../types/workout';
 import {
+  type HealthConnectPermissionStatus,
+  type HealthConnectStatus,
+  type HealthConnectSyncCategory,
+  fetchRecentNutritionSummary,
+  fetchRecentSteps,
+  fetchRecentWeightEntries,
+  getHealthConnectStatus,
+  getPermissionStatus,
+  isHealthConnectPlatform,
+  openHealthConnectSettings,
+  requestSyncPermissions,
+} from '../utils/healthConnect';
+import {
   type NotificationPermissionState,
   getNotificationPermissionStatus,
   requestNotificationPermission,
@@ -20,8 +36,17 @@ import {
 } from '../utils/notifications';
 
 export const SettingsPage: React.FC = () => {
-  const { plans, settings, updateSettings, exportData, importData, resetData } =
-    useFitnessStore();
+  const {
+    plans,
+    settings,
+    updateSettings,
+    syncHealthConnectSteps,
+    syncHealthConnectWeight,
+    syncHealthConnectNutrition,
+    exportData,
+    importData,
+    resetData,
+  } = useFitnessStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
@@ -30,10 +55,131 @@ export const SettingsPage: React.FC = () => {
   const [confirmReset, setConfirmReset] = useState(false);
   const [notifPermission, setNotifPermission] =
     useState<NotificationPermissionState>('web_only');
+  const [hcStatus, setHcStatus] = useState<HealthConnectStatus>({
+    available: false,
+    status: 'unavailable',
+  });
+  const [hcPerms, setHcPerms] = useState<HealthConnectPermissionStatus>({
+    steps: false,
+    workouts: false,
+    weight: false,
+    nutrition: false,
+  });
+  const [hcSyncing, setHcSyncing] = useState(false);
+  const isAndroidHc = isHealthConnectPlatform();
 
   useEffect(() => {
     void getNotificationPermissionStatus().then(setNotifPermission);
+    let cancelled = false;
+    (async () => {
+      const status = await getHealthConnectStatus();
+      if (cancelled) return;
+      setHcStatus(status);
+      if (status.available) {
+        const perms = await getPermissionStatus();
+        if (!cancelled) setHcPerms(perms);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const anyHcConnected =
+    hcPerms.steps || hcPerms.workouts || hcPerms.weight || hcPerms.nutrition;
+
+  const handleSyncNow = async () => {
+    if (!isAndroidHc) {
+      setStatusMessage({
+        type: 'success',
+        text: 'Health Connect sync runs on the Android APK. Local logging works offline on localhost.',
+      });
+      return;
+    }
+    if (!hcStatus.available) {
+      setStatusMessage({
+        type: 'error',
+        text:
+          hcStatus.status === 'update_required'
+            ? 'Please install or update Health Connect from the Play Store.'
+            : 'Health Connect is not available on this device.',
+      });
+      return;
+    }
+    const categories: HealthConnectSyncCategory[] = [];
+    if (settings.syncSteps) categories.push('steps');
+    if (settings.syncWorkouts) categories.push('workouts');
+    if (settings.syncWeight) categories.push('weight');
+    if (settings.syncNutrition) categories.push('nutrition');
+    if (categories.length === 0) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Enable at least one sync category before syncing.',
+      });
+      return;
+    }
+
+    setHcSyncing(true);
+    try {
+      const perms = await requestSyncPermissions(categories);
+      setHcPerms(perms);
+      let stepsCount = 0;
+      let weightCount = 0;
+      let nutritionCount = 0;
+
+      if (settings.syncSteps && perms.steps) {
+        const days = await fetchRecentSteps(14);
+        if (days.length > 0) {
+          syncHealthConnectSteps(days);
+          stepsCount = days.length;
+        }
+      }
+      if (settings.syncWeight && perms.weight) {
+        const weights = await fetchRecentWeightEntries(14);
+        weightCount = syncHealthConnectWeight(weights);
+      }
+      if (settings.syncNutrition && perms.nutrition) {
+        const nutritionDays = await fetchRecentNutritionSummary(14);
+        nutritionCount = syncHealthConnectNutrition(nutritionDays);
+      }
+
+      if (!perms.steps && !perms.workouts && !perms.weight && !perms.nutrition) {
+        setStatusMessage({
+          type: 'error',
+          text: 'Health Connect permissions were not granted.',
+        });
+      } else {
+        setStatusMessage({
+          type: 'success',
+          text: `Synced ${stepsCount} step days, ${weightCount} weights & ${nutritionCount} nutrition logs.`,
+        });
+      }
+    } catch {
+      setStatusMessage({
+        type: 'error',
+        text: 'Could not complete Health Connect sync.',
+      });
+    } finally {
+      setHcSyncing(false);
+    }
+  };
+
+  const handleManageConnectedApps = async () => {
+    if (!isAndroidHc) {
+      setStatusMessage({
+        type: 'success',
+        text: 'On Android, open Health Connect to link Google Fit, Samsung Health, Strava, MyFitnessPal & smart scales.',
+      });
+      return;
+    }
+    const opened = await openHealthConnectSettings();
+    if (!opened) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Could not open Health Connect settings on this device.',
+      });
+    }
+  };
 
   const scheduledPlansCount = plans.filter(
     (p) => p.scheduledDays.length > 0
@@ -122,7 +268,7 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {/* Appearance, Units & Rest */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4 shadow-xs">
+      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-4 shadow-xs">
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -132,7 +278,7 @@ export const SettingsPage: React.FC = () => {
               Switch between light & dark mode
             </div>
           </div>
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.07] rounded-full p-1">
             {([
               { id: 'dark', label: 'Dark', icon: Moon },
               { id: 'light', label: 'Light', icon: Sun },
@@ -144,9 +290,9 @@ export const SettingsPage: React.FC = () => {
                   type="button"
                   aria-pressed={active}
                   onClick={() => updateSettings({ theme: id })}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold transition-all ${
                     active
-                      ? 'bg-emerald-800 dark:bg-emerald-600 text-white'
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -167,7 +313,7 @@ export const SettingsPage: React.FC = () => {
               Default display across plans
             </div>
           </div>
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.07] rounded-full p-1">
             {(['kg', 'lbs'] as const).map((unit) => {
               const active = settings.weightUnit === unit;
               return (
@@ -175,9 +321,9 @@ export const SettingsPage: React.FC = () => {
                   key={unit}
                   type="button"
                   onClick={() => updateSettings({ weightUnit: unit })}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold uppercase transition-all ${
                     active
-                      ? 'bg-emerald-800 dark:bg-emerald-600 text-white'
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -220,7 +366,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Timer Feedback */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-200 dark:divide-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl divide-y divide-slate-200 dark:divide-white/[0.06] shadow-xs">
         <button
           type="button"
           onClick={() => updateSettings({ soundEnabled: !settings.soundEnabled })}
@@ -318,7 +464,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Notifications & Reminders */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3.5 shadow-xs">
+      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3.5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Bell className="h-4.5 w-4.5 text-emerald-800 dark:text-emerald-400 shrink-0" />
@@ -501,15 +647,179 @@ export const SettingsPage: React.FC = () => {
         <button
           type="button"
           onClick={handleSendTestNotification}
-          className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-xs font-bold text-emerald-900 dark:text-emerald-300 min-h-[42px] transition-colors"
+          className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/35 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-xs font-bold text-emerald-900 dark:text-emerald-300 min-h-[42px] transition-colors"
         >
           <Bell className="h-3.5 w-3.5" />
           Send Test
         </button>
       </div>
 
+      {/* Health Connect & App Sync */}
+      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-800 dark:text-emerald-400 shrink-0 mt-0.5">
+              <Activity className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Health Connect & App Sync
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Share data with Google Fit, Samsung Health, Strava & smart scales
+              </div>
+            </div>
+          </div>
+          <span
+            className={`shrink-0 text-[10px] font-bold px-2 py-1 rounded-full border ${
+              !isAndroidHc
+                ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                : anyHcConnected
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40'
+                  : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
+            }`}
+          >
+            {!isAndroidHc
+              ? 'Android Only on Web'
+              : anyHcConnected
+                ? 'Connected'
+                : 'Not Connected'}
+          </span>
+        </div>
+
+        {/* Auto-Sync Master Toggle */}
+        <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.healthConnectAutoSync}
+            onClick={() =>
+              updateSettings({
+                healthConnectAutoSync: !settings.healthConnectAutoSync,
+              })
+            }
+            className="w-full flex items-center justify-between gap-3"
+          >
+            <div className="text-left">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Automatic Background Sync
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Auto-push workouts, weights & meals on Android
+              </div>
+            </div>
+            <div
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                settings.healthConnectAutoSync
+                  ? 'bg-emerald-800 dark:bg-emerald-600'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <div
+                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                  settings.healthConnectAutoSync
+                    ? 'translate-x-5'
+                    : 'translate-x-0'
+                }`}
+              />
+            </div>
+          </button>
+        </div>
+
+        {/* Per-Category Toggles */}
+        <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+          {(
+            [
+              {
+                key: 'syncSteps',
+                label: 'Steps (Read)',
+                desc: 'Pull daily steps from wearables & phone',
+              },
+              {
+                key: 'syncWorkouts',
+                label: 'Workouts (Export)',
+                desc: 'Export completed Kaizen strength sessions',
+              },
+              {
+                key: 'syncWeight',
+                label: 'Body Weight (Two-Way)',
+                desc: 'Sync weigh-ins with smart scales & apps',
+              },
+              {
+                key: 'syncNutrition',
+                label: 'Nutrition (Two-Way)',
+                desc: 'Share daily calories, protein, carbs & fat',
+              },
+            ] as const
+          ).map(({ key, label, desc }) => {
+            const enabled = settings[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                onClick={() => updateSettings({ [key]: !enabled })}
+                className="w-full flex items-center justify-between gap-3"
+              >
+                <div className="text-left">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                    {label}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {desc}
+                  </div>
+                </div>
+                <div
+                  className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                    enabled
+                      ? 'bg-emerald-800 dark:bg-emerald-600'
+                      : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <div
+                    className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                      enabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col sm:grid sm:grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            disabled={hcSyncing}
+            onClick={() => void handleSyncNow()}
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${hcSyncing ? 'animate-spin' : ''}`}
+            />
+            {hcSyncing ? 'Syncing...' : 'Sync Now'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleManageConnectedApps()}
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-slate-100 dark:bg-[#171E1C] border border-slate-200 dark:border-white/[0.08] hover:border-emerald-700/50 text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[42px] transition-colors"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Manage Connected Apps
+          </button>
+        </div>
+
+        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+          Tip: Open Health Connect on Android to connect Google Fit, Samsung
+          Health, Strava, MyFitnessPal, or your smart scale. Kaizen stays 100%
+          offline-ready even without Health Connect.
+        </p>
+      </div>
+
       {/* Backup & Restore */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
+      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
         <div>
           <div className="text-sm font-semibold text-slate-900 dark:text-white">
             Backup & Restore
@@ -546,7 +856,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Reset */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
+      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
         {!confirmReset ? (
           <button
             type="button"

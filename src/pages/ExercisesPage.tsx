@@ -81,6 +81,7 @@ export const ExercisesPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<MuscleGroup | 'All'>('All');
   const [selectedStyle, setSelectedStyle] = useState<StyleFilter>('All');
+  const [selectedEquipment, setSelectedEquipment] = useState<Equipment | 'All'>('All');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | 'All'>('All');
   const [selectedTarget, setSelectedTarget] = useState<TargetMuscle | 'All'>('All');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -123,6 +124,9 @@ export const ExercisesPage: React.FC = () => {
     const list = exercises.filter((ex) => {
       if (selectedGroup !== 'All' && ex.muscleGroup !== selectedGroup) return false;
       if (!matchesStyleFilter(ex, selectedStyle, favoriteSet)) return false;
+      if (selectedEquipment !== 'All' && ex.equipment !== selectedEquipment) {
+        return false;
+      }
       if (selectedDifficulty !== 'All' && ex.difficulty !== selectedDifficulty) {
         return false;
       }
@@ -160,6 +164,7 @@ export const ExercisesPage: React.FC = () => {
     search,
     selectedGroup,
     selectedStyle,
+    selectedEquipment,
     selectedDifficulty,
     selectedTarget,
     favoriteSet,
@@ -259,6 +264,7 @@ export const ExercisesPage: React.FC = () => {
       setSearch('');
       setSelectedGroup('All');
       setSelectedStyle('All');
+      setSelectedEquipment('All');
       setSelectedDifficulty('All');
       setSelectedTarget('All');
     }
@@ -294,7 +300,7 @@ export const ExercisesPage: React.FC = () => {
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-bold min-h-[44px] shrink-0 shadow-xs"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[42px] shrink-0 kaizen-glow-cta transition-all"
         >
           <Plus className="h-4 w-4" />
           Custom
@@ -318,7 +324,7 @@ export const ExercisesPage: React.FC = () => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search name, movement (squat, row, plank)..."
-          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500 shadow-xs"
+          className="w-full bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-full pl-9 pr-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-400 shadow-xs"
         />
       </div>
 
@@ -337,10 +343,10 @@ export const ExercisesPage: React.FC = () => {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSelectedStyle(style)}
-                className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
                   active
-                    ? 'bg-emerald-800 dark:bg-emerald-600 text-white border-emerald-800 dark:border-emerald-600'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-emerald-700/40'
+                    ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] border-emerald-800 dark:border-emerald-400 font-bold'
+                    : 'bg-white dark:bg-[#121716] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.07] hover:border-emerald-700/40'
                 }`}
               >
                 {style === 'Favorites' && (
@@ -361,8 +367,22 @@ export const ExercisesPage: React.FC = () => {
           })}
         </div>
 
-        {/* Difficulty & Target Muscle dropdowns */}
+        {/* Equipment, Difficulty & Target Muscle dropdowns */}
         <div className="grid grid-cols-2 gap-2">
+          <select
+            aria-label="Filter by equipment"
+            value={selectedEquipment}
+            onChange={(e) => setSelectedEquipment(e.target.value as Equipment | 'All')}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500 shadow-xs"
+          >
+            <option value="All">All Equipment</option>
+            {EQUIPMENT_LIST.map((eq) => (
+              <option key={eq} value={eq}>
+                {eq}
+              </option>
+            ))}
+          </select>
+
           <select
             aria-label="Filter by difficulty"
             value={selectedDifficulty}
@@ -377,19 +397,42 @@ export const ExercisesPage: React.FC = () => {
             ))}
           </select>
 
-          <select
-            aria-label="Filter by target muscle"
-            value={selectedTarget}
-            onChange={(e) => setSelectedTarget(e.target.value as TargetMuscle | 'All')}
-            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500 shadow-xs"
-          >
-            <option value="All">All Target Muscles</option>
-            {TARGET_MUSCLES.map((m) => (
-              <option key={m} value={m}>
-                {TARGET_MUSCLE_LABELS[m]}
-              </option>
-            ))}
-          </select>
+          <div className="col-span-2 flex items-center gap-2">
+            <select
+              aria-label="Filter by target muscle"
+              value={selectedTarget}
+              onChange={(e) => setSelectedTarget(e.target.value as TargetMuscle | 'All')}
+              className="flex-1 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500 shadow-xs"
+            >
+              <option value="All">All Target Muscles</option>
+              {TARGET_MUSCLES.map((m) => (
+                <option key={m} value={m}>
+                  {TARGET_MUSCLE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+            {(selectedEquipment !== 'All' ||
+              selectedDifficulty !== 'All' ||
+              selectedTarget !== 'All' ||
+              selectedGroup !== 'All' ||
+              selectedStyle !== 'All' ||
+              search.trim() !== '') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setSelectedGroup('All');
+                  setSelectedStyle('All');
+                  setSelectedEquipment('All');
+                  setSelectedDifficulty('All');
+                  setSelectedTarget('All');
+                }}
+                className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#171E1C] text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-emerald-700/50 hover:text-emerald-800 dark:hover:text-emerald-300"
+              >
+                Clear
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Muscle group filter chips */}
@@ -437,10 +480,10 @@ export const ExercisesPage: React.FC = () => {
               <div
                 key={ex.id}
                 id={`exercise-card-${ex.id}`}
-                className={`bg-white dark:bg-slate-900 border rounded-2xl overflow-hidden shadow-xs transition-colors ${
+                className={`bg-white dark:bg-[#121716] border rounded-2xl overflow-hidden shadow-xs transition-colors ${
                   isExpanded
-                    ? 'border-emerald-700/70 dark:border-emerald-500/60'
-                    : 'border-slate-200 dark:border-slate-800'
+                    ? 'border-emerald-700/70 dark:border-emerald-400/50'
+                    : 'border-slate-200 dark:border-white/[0.07]'
                 }`}
               >
                 <div className="p-3 flex items-center gap-2.5">
@@ -471,7 +514,13 @@ export const ExercisesPage: React.FC = () => {
                         <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-300 font-semibold">
                           {ex.muscleGroup}
                         </span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-medium">
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-md border font-medium ${
+                            ex.trainingStyle === 'Mobility'
+                              ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
                           {ex.trainingStyle}
                         </span>
                         <span

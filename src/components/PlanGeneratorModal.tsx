@@ -168,7 +168,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
       aria-label="Smart Plan Generator"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4"
     >
-      <div className="w-full max-w-md max-h-[92dvh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-xl">
+      <div className="w-full max-w-md max-h-[92dvh] bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.08] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -197,7 +197,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
           {/* Output Mode */}
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1 gap-1">
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1">
             {([
               { id: 'weekly_split', label: 'Weekly Split' },
               { id: 'program_30', label: '30-Day Program' },
@@ -208,9 +208,9 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
                   key={id}
                   type="button"
                   onClick={() => setOutputMode(id)}
-                  className={`py-2 rounded-lg text-xs font-bold transition-colors ${
+                  className={`py-2 rounded-full text-xs font-bold transition-all ${
                     active
-                      ? 'bg-emerald-800 dark:bg-emerald-600 text-white'
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -510,11 +510,11 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-2 shrink-0 pb-safe">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#121716] flex items-center gap-2 shrink-0 pb-safe">
           <button
             type="button"
             onClick={() => setSeed((s) => s + 1)}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[44px] shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full border border-slate-300 dark:border-white/[0.1] bg-slate-50 dark:bg-[#171E1C] hover:bg-slate-100 dark:hover:bg-[#1E2724] text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[44px] shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Shuffle
@@ -522,7 +522,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[44px] transition-colors"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
           >
             <Sparkles className="h-3.5 w-3.5" />
             {outputMode === 'weekly_split'

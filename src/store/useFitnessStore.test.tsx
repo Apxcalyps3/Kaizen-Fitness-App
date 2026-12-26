@@ -2,6 +2,7 @@ import React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FitnessProvider, STORAGE_KEY, useFitnessStore } from './useFitnessStore';
+import { EQUIPMENT_LIST, TRAINING_STYLES } from '../types/workout';
 import {
   calculateBmi,
   calculateNutritionTargets,
@@ -17,24 +18,60 @@ describe('useFitnessStore', () => {
     window.localStorage.clear();
   });
 
-  it('seeds 126 curated exercises with guides, difficulty, training styles, muscles & form GIFs and 4 starter plans', () => {
+  it('seeds 173 curated exercises with guides, difficulty, equipment, training styles, muscles & form GIFs and 4 starter plans', () => {
     const { result } = renderHook(() => useFitnessStore(), { wrapper });
-    expect(result.current.exercises.length).toBe(126);
+    expect(result.current.exercises.length).toBe(173);
     expect(result.current.plans.length).toBe(4);
     expect(result.current.settings.weightUnit).toBe('kg');
     expect(result.current.settings.theme).toBe('dark');
     expect(result.current.favoriteExerciseIds).toEqual([]);
 
+    const seenIds = new Set<string>();
     for (const ex of result.current.exercises) {
+      expect(seenIds.has(ex.id)).toBe(false);
+      seenIds.add(ex.id);
       expect(ex.primaryMuscles.length).toBeGreaterThan(0);
-      expect(ex.formGifUrl).toBe(`/exercises/${ex.id}.gif`);
+      if (ex.formGifUrl !== undefined) {
+        expect(ex.formGifUrl).toBe(`/exercises/${ex.id}.gif`);
+      }
       expect(ex.steps?.length).toBeGreaterThanOrEqual(3);
       expect(Boolean(ex.commonMistake?.trim())).toBe(true);
-      expect(['Strength', 'Calisthenics', 'Plyometrics', 'Cardio']).toContain(
-        ex.trainingStyle
-      );
+      expect(EQUIPMENT_LIST).toContain(ex.equipment);
+      expect(TRAINING_STYLES).toContain(ex.trainingStyle);
       expect(['Beginner', 'Intermediate', 'Advanced']).toContain(ex.difficulty);
     }
+
+    // Verify re-tagged and newly added equipment categories & Mobility style
+    expect(result.current.getExerciseById('ex-pull-ups')?.equipment).toBe(
+      'Pull-Up Bar'
+    );
+    expect(result.current.getExerciseById('ex-chest-dips')?.equipment).toBe(
+      'Parallel Bars'
+    );
+    expect(result.current.getExerciseById('ex-weighted-pull-ups')?.equipment).toBe(
+      'Grip / Weighted'
+    );
+    expect(result.current.getExerciseById('ex-box-jumps')?.equipment).toBe(
+      'Bench / Box'
+    );
+    expect(result.current.getExerciseById('ex-ab-wheel-rollout')?.equipment).toBe(
+      'Home / Mobility'
+    );
+    expect(result.current.getExerciseById('ex-band-pull-aparts')?.equipment).toBe(
+      'Resistance Band'
+    );
+    expect(result.current.getExerciseById('ex-ring-rows')?.equipment).toBe(
+      'Rings / Straps'
+    );
+    expect(result.current.getExerciseById('ex-med-ball-slams')?.equipment).toBe(
+      'Medicine / Swiss Ball'
+    );
+    expect(result.current.getExerciseById('ex-foam-roller-thoracic')?.trainingStyle).toBe(
+      'Mobility'
+    );
+    expect(result.current.getExerciseById('ex-wall-angels')?.trainingStyle).toBe(
+      'Mobility'
+    );
 
     expect(result.current.getExerciseById('ex-kb-snatch')?.difficulty).toBe(
       'Advanced'
@@ -188,6 +225,13 @@ describe('useFitnessStore', () => {
             formTip: 'Retract shoulder blades.',
           },
           {
+            id: 'ex-pull-ups',
+            name: 'Pull-Ups',
+            muscleGroup: 'Back',
+            equipment: 'Bodyweight',
+            formTip: 'Pull chest to bar.',
+          },
+          {
             id: 'ex-custom-old',
             name: 'Old Custom Move',
             muscleGroup: 'Back',
@@ -253,6 +297,23 @@ describe('useFitnessStore', () => {
     expect(
       result.current.getExerciseById('ex-conventional-deadlift')?.baseMovement
     ).toBe('Deadlift');
+
+    // Legacy starter equipment/trainingStyle should be updated without touching custom exercises
+    expect(result.current.getExerciseById('ex-pull-ups')?.equipment).toBe(
+      'Pull-Up Bar'
+    );
+    expect(result.current.getExerciseById('ex-band-pull-aparts')?.equipment).toBe(
+      'Resistance Band'
+    );
+    expect(result.current.getExerciseById('ex-ring-rows')?.equipment).toBe(
+      'Rings / Straps'
+    );
+    expect(result.current.getExerciseById('ex-foam-roller-thoracic')?.trainingStyle).toBe(
+      'Mobility'
+    );
+    expect(result.current.getExerciseById('ex-hand-gripper-crush')?.equipment).toBe(
+      'Grip / Weighted'
+    );
 
     // User's existing plans must NOT be overwritten
     expect(result.current.plans).toHaveLength(1);
@@ -873,5 +934,88 @@ describe('nutrition utilities', () => {
     expect(stored.settings.voiceEnabled).toBe(true);
     expect(stored.settings.workoutReminderTime).toBe('06:30');
     expect(stored.settings.dailyCheckInTime).toBe('21:00');
+  });
+
+  it('hydrates Health Connect two-way sync settings safely and merges weight/nutrition without duplicates', () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        exercises: [],
+        plans: [],
+        logs: [],
+        settings: {
+          weightUnit: 'kg',
+          defaultRestSeconds: 90,
+          soundEnabled: true,
+          hapticsEnabled: true,
+        },
+      })
+    );
+
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+
+    // Legacy saves default all Health Connect sync flags to true
+    expect(result.current.settings.healthConnectAutoSync).toBe(true);
+    expect(result.current.settings.syncSteps).toBe(true);
+    expect(result.current.settings.syncWorkouts).toBe(true);
+    expect(result.current.settings.syncWeight).toBe(true);
+    expect(result.current.settings.syncNutrition).toBe(true);
+
+    // Add a manual weight entry and manual meal on 2026-12-25
+    act(() => {
+      result.current.addWeightEntry({ date: '2026-12-25', weightKg: 74.2 });
+      result.current.addCalorieLog({
+        date: '2026-12-25',
+        name: 'Manual Lunch',
+        calories: 550,
+        protein: 42,
+      });
+    });
+
+    // Merge Health Connect weight entries: must NOT overwrite manual 2026-12-25,
+    // and repeated syncs must update hc-weight-2026-12-26 in place (zero dupes)
+    act(() => {
+      result.current.syncHealthConnectWeight([
+        { date: '2026-12-25', weightKg: 78.9 },
+        { date: '2026-12-26', weightKg: 73.8 },
+      ]);
+      result.current.syncHealthConnectWeight([
+        { date: '2026-12-26', weightKg: 73.5 },
+      ]);
+    });
+
+    expect(result.current.weightEntries).toHaveLength(2);
+    expect(
+      result.current.weightEntries.find((w) => w.date === '2026-12-25')?.weightKg
+    ).toBe(74.2);
+    expect(
+      result.current.weightEntries.find((w) => w.date === '2026-12-26')?.weightKg
+    ).toBe(73.5);
+    expect(
+      result.current.weightEntries.find((w) => w.date === '2026-12-26')?.source
+    ).toBe('health_connect');
+
+    // Merge Health Connect nutrition summaries: updates in place without duplicating
+    // or touching manual meals, and skips empty 0 kcal / 0 protein days
+    act(() => {
+      result.current.syncHealthConnectNutrition([
+        { date: '2026-12-24', calories: 0, protein: 0 },
+        { date: '2026-12-25', calories: 1800, protein: 120, carbs: 190, fat: 60 },
+      ]);
+      result.current.syncHealthConnectNutrition([
+        { date: '2026-12-25', calories: 2050, protein: 145, carbs: 210, fat: 65 },
+      ]);
+    });
+
+    expect(result.current.calorieLogs).toHaveLength(2);
+    expect(
+      result.current.calorieLogs.find((c) => c.name === 'Manual Lunch')?.calories
+    ).toBe(550);
+    const syncedMeal = result.current.calorieLogs.find(
+      (c) => c.id === 'hc-nutrition-2026-12-25'
+    );
+    expect(syncedMeal?.calories).toBe(2050);
+    expect(syncedMeal?.protein).toBe(145);
+    expect(syncedMeal?.source).toBe('health_connect');
   });
 });

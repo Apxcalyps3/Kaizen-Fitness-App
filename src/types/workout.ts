@@ -67,21 +67,31 @@ export type Equipment =
   | 'Bodyweight'
   | 'Dumbbell'
   | 'Barbell'
-  | 'Machine'
+  | 'Kettlebell'
   | 'Cable'
-  | 'Kettlebell';
+  | 'Machine'
+  | 'Resistance Band'
+  | 'Pull-Up Bar'
+  | 'Parallel Bars'
+  | 'Rings / Straps'
+  | 'Bench / Box'
+  | 'Medicine / Swiss Ball'
+  | 'Grip / Weighted'
+  | 'Home / Mobility';
 
 export type TrainingStyle =
   | 'Strength'
   | 'Calisthenics'
   | 'Plyometrics'
-  | 'Cardio';
+  | 'Cardio'
+  | 'Mobility';
 
 export const TRAINING_STYLES: TrainingStyle[] = [
   'Strength',
   'Calisthenics',
   'Plyometrics',
   'Cardio',
+  'Mobility',
 ];
 
 export type StyleFilter = 'All' | 'Favorites' | 'Bodyweight' | 'Equipment' | TrainingStyle;
@@ -95,6 +105,7 @@ export const STYLE_FILTERS: StyleFilter[] = [
   'Plyometrics',
   'Strength',
   'Cardio',
+  'Mobility',
 ];
 
 export type Difficulty = 'Beginner' | 'Intermediate' | 'Advanced';
@@ -161,6 +172,7 @@ export interface WeightEntry {
   date: string; // YYYY-MM-DD
   weightKg: number;
   note?: string;
+  source?: StepSource;
 }
 
 export interface SavedMeal {
@@ -181,6 +193,7 @@ export interface CalorieLogEntry {
   carbs?: number;
   fat?: number;
   loggedAt: string;
+  source?: StepSource;
 }
 
 export const MUSCLE_GROUPS: MuscleGroup[] = [
@@ -197,9 +210,17 @@ export const EQUIPMENT_LIST: Equipment[] = [
   'Bodyweight',
   'Dumbbell',
   'Barbell',
-  'Machine',
-  'Cable',
   'Kettlebell',
+  'Cable',
+  'Machine',
+  'Resistance Band',
+  'Pull-Up Bar',
+  'Parallel Bars',
+  'Rings / Straps',
+  'Bench / Box',
+  'Medicine / Swiss Ball',
+  'Grip / Weighted',
+  'Home / Mobility',
 ];
 
 export const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -285,6 +306,11 @@ export interface AppSettings {
   restTimerNotificationEnabled: boolean;
   dailyCheckInEnabled: boolean;
   dailyCheckInTime: string; // HH:MM (24h)
+  healthConnectAutoSync: boolean;
+  syncSteps: boolean;
+  syncWorkouts: boolean;
+  syncWeight: boolean;
+  syncNutrition: boolean;
 }
 
 export type ProgramEquipmentTag = 'Bodyweight' | 'Dumbbell' | 'Full Gym';

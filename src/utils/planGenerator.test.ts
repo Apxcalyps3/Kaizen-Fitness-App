@@ -117,17 +117,34 @@ describe('planGenerator utilities', () => {
       expect(ex.equipment).toBe('Bodyweight');
       expect(ex.difficulty).not.toBe('Advanced');
       expect(ex.trainingStyle).not.toBe('Plyometrics');
+      expect(ex.trainingStyle).not.toBe('Mobility');
       expect(HIGH_IMPACT_EXERCISE_IDS.has(ex.id)).toBe(false);
     }
 
-    const dbOnly = filterExercisesForConfig(STARTER_EXERCISES, {
+    const dbHome = filterExercisesForConfig(STARTER_EXERCISES, {
       equipment: 'dumbbell',
       difficulty: 'Intermediate',
       lowImpact: false,
     });
-    for (const ex of dbOnly) {
-      expect(['Bodyweight', 'Dumbbell']).toContain(ex.equipment);
+    for (const ex of dbHome) {
+      expect([
+        'Bodyweight',
+        'Dumbbell',
+        'Bench / Box',
+        'Resistance Band',
+        'Home / Mobility',
+      ]).toContain(ex.equipment);
+      expect(ex.trainingStyle).not.toBe('Mobility');
     }
+
+    const fullGym = filterExercisesForConfig(STARTER_EXERCISES, {
+      equipment: 'full_gym',
+      difficulty: 'Advanced',
+      lowImpact: false,
+    });
+    expect(fullGym.some((ex) => ex.trainingStyle === 'Mobility')).toBe(false);
+    expect(fullGym.some((ex) => ex.equipment === 'Resistance Band')).toBe(true);
+    expect(fullGym.some((ex) => ex.equipment === 'Rings / Straps')).toBe(true);
   });
 
   it('generates valid splits for 2..6 days/week with goal tuning, 30-min supersets, and shuffle variety', () => {

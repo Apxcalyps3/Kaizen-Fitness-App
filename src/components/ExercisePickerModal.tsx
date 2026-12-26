@@ -3,6 +3,7 @@ import { Check, Plus, Search, Star, X } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
 import type {
   Difficulty,
+  Equipment,
   Exercise,
   MuscleGroup,
   StyleFilter,
@@ -10,6 +11,7 @@ import type {
 } from '../types/workout';
 import {
   DIFFICULTIES,
+  EQUIPMENT_LIST,
   MUSCLE_GROUPS,
   STYLE_FILTERS,
   TARGET_MUSCLES,
@@ -56,6 +58,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
   const [search, setSearch] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<MuscleGroup | 'All'>('All');
   const [selectedStyle, setSelectedStyle] = useState<StyleFilter>('All');
+  const [selectedEquipment, setSelectedEquipment] = useState<Equipment | 'All'>('All');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | 'All'>('All');
   const [selectedTarget, setSelectedTarget] = useState<TargetMuscle | 'All'>('All');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -70,6 +73,9 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
     const list = exercises.filter((ex) => {
       if (selectedGroup !== 'All' && ex.muscleGroup !== selectedGroup) return false;
       if (!matchesStyleFilter(ex, selectedStyle, favoriteSet)) return false;
+      if (selectedEquipment !== 'All' && ex.equipment !== selectedEquipment) {
+        return false;
+      }
       if (selectedDifficulty !== 'All' && ex.difficulty !== selectedDifficulty) {
         return false;
       }
@@ -107,6 +113,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
     search,
     selectedGroup,
     selectedStyle,
+    selectedEquipment,
     selectedDifficulty,
     selectedTarget,
     favoriteSet,
@@ -191,8 +198,21 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
             })}
           </div>
 
-          {/* Difficulty & Specific Target Muscle dropdowns */}
+          {/* Equipment, Difficulty & Specific Target Muscle dropdowns */}
           <div className="grid grid-cols-2 gap-1.5">
+            <select
+              aria-label="Filter by equipment"
+              value={selectedEquipment}
+              onChange={(e) => setSelectedEquipment(e.target.value as Equipment | 'All')}
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+            >
+              <option value="All">All Equipment</option>
+              {EQUIPMENT_LIST.map((eq) => (
+                <option key={eq} value={eq}>
+                  {eq}
+                </option>
+              ))}
+            </select>
             <select
               aria-label="Filter by difficulty"
               value={selectedDifficulty}
@@ -210,7 +230,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
               aria-label="Filter by target muscle"
               value={selectedTarget}
               onChange={(e) => setSelectedTarget(e.target.value as TargetMuscle | 'All')}
-              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+              className="col-span-2 w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
             >
               <option value="All">All Target Muscles</option>
               {TARGET_MUSCLES.map((m) => (

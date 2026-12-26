@@ -65,6 +65,13 @@ const TIME_BASED_EXERCISE_IDS = new Set<string>([
   'ex-incline-walk',
   'ex-rowing-machine',
   'ex-flutter-kicks',
+  'ex-dead-hang',
+  'ex-pinch-grip-hold',
+  'ex-wrist-weight-shadow-boxing',
+  'ex-parallette-tuck-planche',
+  'ex-wall-handstand-hold',
+  'ex-assault-bike',
+  'ex-stair-climber',
 ]);
 
 export function shouldSuggestLowImpact(
@@ -92,18 +99,28 @@ export function getDefaultScheduledDays(daysPerWeek: number): string[] {
   }
 }
 
+const HOME_DUMBBELL_ALLOWED_EQUIPMENT = new Set<string>([
+  'Bodyweight',
+  'Dumbbell',
+  'Bench / Box',
+  'Resistance Band',
+  'Home / Mobility',
+]);
+
 export function filterExercisesForConfig(
   pool: Exercise[],
   config: Pick<PlanGeneratorConfig, 'equipment' | 'difficulty' | 'lowImpact'>
 ): Exercise[] {
   return pool.filter((ex) => {
+    if (ex.trainingStyle === 'Mobility') {
+      return false;
+    }
     if (config.equipment === 'bodyweight' && ex.equipment !== 'Bodyweight') {
       return false;
     }
     if (
       config.equipment === 'dumbbell' &&
-      ex.equipment !== 'Bodyweight' &&
-      ex.equipment !== 'Dumbbell'
+      !HOME_DUMBBELL_ALLOWED_EQUIPMENT.has(ex.equipment)
     ) {
       return false;
     }

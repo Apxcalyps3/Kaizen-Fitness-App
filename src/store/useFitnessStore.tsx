@@ -46,11 +46,12 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
   const hydrated = exercises.map((ex) => {
     existingIds.add(ex.id);
     const starter = STARTER_BY_ID.get(ex.id);
-    if (starter) {
+    if (starter && !ex.isCustom) {
       return {
         ...starter,
         ...ex,
-        trainingStyle: ex.trainingStyle || starter.trainingStyle,
+        equipment: starter.equipment,
+        trainingStyle: starter.trainingStyle,
         difficulty: ex.difficulty || starter.difficulty,
         baseMovement: ex.baseMovement || starter.baseMovement,
         steps:
@@ -206,6 +207,26 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
       hhmmRegex.test(rawSettings.dailyCheckInTime)
         ? rawSettings.dailyCheckInTime
         : DEFAULT_SETTINGS.dailyCheckInTime,
+    healthConnectAutoSync:
+      typeof rawSettings.healthConnectAutoSync === 'boolean'
+        ? rawSettings.healthConnectAutoSync
+        : DEFAULT_SETTINGS.healthConnectAutoSync,
+    syncSteps:
+      typeof rawSettings.syncSteps === 'boolean'
+        ? rawSettings.syncSteps
+        : DEFAULT_SETTINGS.syncSteps,
+    syncWorkouts:
+      typeof rawSettings.syncWorkouts === 'boolean'
+        ? rawSettings.syncWorkouts
+        : DEFAULT_SETTINGS.syncWorkouts,
+    syncWeight:
+      typeof rawSettings.syncWeight === 'boolean'
+        ? rawSettings.syncWeight
+        : DEFAULT_SETTINGS.syncWeight,
+    syncNutrition:
+      typeof rawSettings.syncNutrition === 'boolean'
+        ? rawSettings.syncNutrition
+        : DEFAULT_SETTINGS.syncNutrition,
   };
 
   return {
@@ -350,6 +371,16 @@ export interface FitnessContextValue {
   incrementStepsForDate: (date: string, delta: number) => void;
   updateDailyStepTarget: (target: number) => void;
   syncHealthConnectSteps: (days: { date: string; steps: number }[]) => void;
+  syncHealthConnectWeight: (entries: { date: string; weightKg: number }[]) => number;
+  syncHealthConnectNutrition: (
+    days: {
+      date: string;
+      calories: number;
+      protein: number;
+      carbs?: number;
+      fat?: number;
+    }[]
+  ) => number;
   exportData: () => string;
   importData: (jsonString: string) => { ok: boolean; error?: string };
   resetData: () => void;
@@ -847,6 +878,143 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const syncHealthConnectWeight = useCallback(
+    (entries: { date: string; weightKg: number }[]): number => {
+      if (!Array.isArray(entries) || entries.length === 0) return 0;
+      let changed = 0;
+      setState((prev) => {
+        const next = [...prev.weightEntries];
+        const manualDates = new Set(
+          prev.weightEntries
+            .filter((e) => e.source !== 'health_connect')
+            .map((e) => e.date)
+        );
+        const indexById = new Map(next.map((e, i) => [e.id, i]));
+
+        for (const item of entries) {
+          if (!item || typeof item.date !== 'string') continue;
+          if (!Number.isFinite(item.weightKg) || item.weightKg <= 0) continue;
+          // Never overwrite a manual weigh-in on the same date
+          if (manualDates.has(item.date)) continue;
+
+          const roundedKg = Math.round(item.weightKg * 10) / 10;
+          const id = `hc-weight-${item.date}`;
+          const existingIdx = indexById.get(id);
+          if (existingIdx !== undefined) {
+            if (Math.abs(next[existingIdx].weightKg - roundedKg) >= 0.05) {
+              next[existingIdx] = {
+                ...next[existingIdx],
+                weightKg: roundedKg,
+                source: 'health_connect',
+              };
+              changed += 1;
+            }
+          } else {
+            next.push({
+              id,
+              date: item.date,
+              weightKg: roundedKg,
+              note: 'Synced from Health Connect',
+              source: 'health_connect',
+            });
+            indexById.set(id, next.length - 1);
+            changed += 1;
+          }
+        }
+
+        if (changed === 0) return prev;
+        next.sort((a, b) => b.date.localeCompare(a.date));
+        return { ...prev, weightEntries: next };
+      });
+      return changed;
+    },
+    []
+  );
+
+  const syncHealthConnectNutrition = useCallback(
+    (
+      days: {
+        date: string;
+        calories: number;
+        protein: number;
+        carbs?: number;
+        fat?: number;
+      }[]
+    ): number => {
+      if (!Array.isArray(days) || days.length === 0) return 0;
+      let changed = 0;
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const next = [...prev.calorieLogs];
+        const indexById = new Map(next.map((e, i) => [e.id, i]));
+
+        for (const day of days) {
+          if (!day || typeof day.date !== 'string') continue;
+          const safeCals = Math.max(
+            0,
+            Math.round(Number.isFinite(day.calories) ? day.calories : 0)
+          );
+          const safeProtein = Math.max(
+            0,
+            Math.round((Number.isFinite(day.protein) ? day.protein : 0) * 10) / 10
+          );
+          if (safeCals <= 0 && safeProtein <= 0) continue;
+
+          const safeCarbs =
+            day.carbs !== undefined && Number.isFinite(day.carbs)
+              ? Math.max(0, Math.round(day.carbs * 10) / 10)
+              : undefined;
+          const safeFat =
+            day.fat !== undefined && Number.isFinite(day.fat)
+              ? Math.max(0, Math.round(day.fat * 10) / 10)
+              : undefined;
+
+          const id = `hc-nutrition-${day.date}`;
+          const existingIdx = indexById.get(id);
+          if (existingIdx !== undefined) {
+            const cur = next[existingIdx];
+            if (
+              cur.calories !== safeCals ||
+              cur.protein !== safeProtein ||
+              cur.carbs !== safeCarbs ||
+              cur.fat !== safeFat
+            ) {
+              next[existingIdx] = {
+                ...cur,
+                calories: safeCals,
+                protein: safeProtein,
+                carbs: safeCarbs,
+                fat: safeFat,
+                loggedAt: now,
+                source: 'health_connect',
+              };
+              changed += 1;
+            }
+          } else {
+            next.push({
+              id,
+              date: day.date,
+              name: 'Health Connect Sync',
+              calories: safeCals,
+              protein: safeProtein,
+              carbs: safeCarbs,
+              fat: safeFat,
+              loggedAt: now,
+              source: 'health_connect',
+            });
+            indexById.set(id, next.length - 1);
+            changed += 1;
+          }
+        }
+
+        if (changed === 0) return prev;
+        return { ...prev, calorieLogs: next };
+      });
+      return changed;
+    },
+    []
+  );
+
   const programs = useMemo(
     () => [...state.customPrograms, ...CURATED_PROGRAMS],
     [state.customPrograms]
@@ -1047,6 +1215,8 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       incrementStepsForDate,
       updateDailyStepTarget,
       syncHealthConnectSteps,
+      syncHealthConnectWeight,
+      syncHealthConnectNutrition,
       exportData,
       importData,
       resetData,
@@ -1086,6 +1256,8 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       incrementStepsForDate,
       updateDailyStepTarget,
       syncHealthConnectSteps,
+      syncHealthConnectWeight,
+      syncHealthConnectNutrition,
       exportData,
       importData,
       resetData,

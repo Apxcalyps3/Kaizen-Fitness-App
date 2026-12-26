@@ -138,7 +138,7 @@ export const StepsBarChart: React.FC<StepsBarChartProps> = ({
           fontSize="7.5"
           fontWeight="600"
           fill={goalLineColor}
-          stroke={isDark ? '#0f172a' : '#ffffff'}
+          stroke={isDark ? '#121716' : '#ffffff'}
           strokeWidth={2.5}
           paintOrder="stroke"
         >

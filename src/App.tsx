@@ -49,12 +49,12 @@ const KaizenApp: React.FC = () => {
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#020617' : '#ffffff');
+      metaTheme.setAttribute('content', isDark ? '#090C0B' : '#ffffff');
     }
 
     try {
       StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: isDark ? '#020617' : '#ffffff' }).catch(() => {});
+      StatusBar.setBackgroundColor({ color: isDark ? '#090C0B' : '#ffffff' }).catch(() => {});
     } catch {
       // Running in browser
     }
@@ -139,10 +139,10 @@ const KaizenApp: React.FC = () => {
             : { mode: 'settings' }
         )
       }
-      className={`h-11 w-11 rounded-xl flex items-center justify-center transition-colors ${
+      className={`h-11 w-11 rounded-full flex items-center justify-center transition-all ${
         isSettingsActive
-          ? 'bg-emerald-800 dark:bg-emerald-600 text-white border border-emerald-800 dark:border-emerald-500 shadow-xs'
-          : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-800 dark:hover:text-emerald-300'
+          ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] border border-emerald-800 dark:border-emerald-400 shadow-xs dark:shadow-[0_0_16px_rgba(16,185,129,0.4)]'
+          : 'bg-slate-100/90 dark:bg-[#171E1C] border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-[#1E2724] hover:text-emerald-800 dark:hover:text-emerald-300'
       }`}
     >
       <Settings className="h-5 w-5" />
@@ -166,7 +166,30 @@ const KaizenApp: React.FC = () => {
           onStartWorkout={(planId) =>
             setScreen({ mode: 'workout', planId, returnTab: 'home' })
           }
-          onOpenPlans={() => setScreen({ mode: 'tab', tab: 'plans' })}
+          onStartProgramDay={(program, dayNumber, dayPlan) => {
+            setPlansSubTab('programs');
+            setOpenProgramId(program.id);
+            setScreen({
+              mode: 'workout',
+              planId: dayPlan.id,
+              returnTab: 'home',
+              overridePlan: dayPlan,
+              programContext: {
+                programId: program.id,
+                programName: program.name,
+                dayNumber,
+              },
+            });
+          }}
+          onOpenPlans={() => {
+            setPlansSubTab('plans');
+            setScreen({ mode: 'tab', tab: 'plans' });
+          }}
+          onOpenPrograms={(programId) => {
+            setPlansSubTab('programs');
+            setOpenProgramId(programId ?? null);
+            setScreen({ mode: 'tab', tab: 'plans' });
+          }}
           onOpenHistory={(logId) => {
             setHistoryExpandedLogId(logId ?? null);
             setScreen({ mode: 'tab', tab: 'history' });

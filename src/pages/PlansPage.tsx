@@ -124,7 +124,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
       <div
         role="tablist"
         aria-label="Plans and Programs sections"
-        className="grid grid-cols-2 bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 gap-1"
+        className="grid grid-cols-2 bg-slate-200/70 dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1"
       >
         {([
           { id: 'plans', label: 'My Plans', icon: ClipboardList },
@@ -138,9 +138,9 @@ export const PlansPage: React.FC<PlansPageProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => handleSetSubTab(id)}
-              className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors min-h-[38px] ${
+              className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-bold transition-all min-h-[38px] ${
                 active
-                  ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs'
+                  ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] shadow-xs dark:shadow-[0_0_16px_rgba(16,185,129,0.35)]'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -176,7 +176,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
               <button
                 type="button"
                 onClick={() => openGenerator('weekly_split')}
-                className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-300 text-xs font-bold min-h-[44px] transition-colors shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-2.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/35 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-300 text-xs font-bold min-h-[42px] transition-colors shrink-0"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Generate
@@ -184,7 +184,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
               <button
                 type="button"
                 onClick={onCreatePlan}
-                className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[44px] transition-colors shrink-0 shadow-xs"
+                className="inline-flex items-center gap-1 px-3.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all shrink-0"
               >
                 <Plus className="h-4 w-4" />
                 New Plan
@@ -236,7 +236,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                 return (
                   <div
                     key={plan.id}
-                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs"
+                    className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-2xl p-4 space-y-3 shadow-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -348,7 +348,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                           type="button"
                           onClick={() => onStartWorkout(plan.id)}
                           disabled={plan.exercises.length === 0}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white text-sm font-bold min-h-[44px] transition-colors"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:bg-slate-200 dark:disabled:bg-[#1E2724] disabled:text-slate-400 dark:disabled:text-slate-500 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
                         >
                           <Play className="h-4 w-4 fill-current" />
                           Start
@@ -415,13 +415,13 @@ export const PlansPage: React.FC<PlansPageProps> = ({
 
             {/* Active Program Hero Banner */}
             {enrolledProgram && enrolledProgress && (
-              <div className="rounded-2xl border border-emerald-400/70 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 p-4 space-y-3 shadow-xs">
+              <div className="rounded-3xl border border-emerald-300/80 dark:border-emerald-400/30 bg-gradient-to-br from-emerald-50 via-white to-emerald-100/50 dark:from-[#122D23] dark:via-[#121716] dark:to-[#0C1411] p-4 space-y-3 shadow-sm dark:shadow-[0_8px_28px_-10px_rgba(16,185,129,0.35)]">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="inline-block text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-600 text-white">
+                    <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]">
                       Active Program
                     </span>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white mt-1 leading-snug">
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-1.5 leading-snug">
                       {enrolledProgram.name}
                     </h3>
                     {enrolledNextDay && (
@@ -436,7 +436,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <div className="h-2 rounded-full bg-emerald-200/80 dark:bg-slate-900 overflow-hidden">
+                  <div className="h-2 rounded-full bg-emerald-200/80 dark:bg-white/[0.08] overflow-hidden">
                     <div
                       className="h-full rounded-full bg-emerald-800 dark:bg-emerald-400 transition-all"
                       style={{ width: `${enrolledProgress.percent}%` }}
@@ -469,7 +469,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                         );
                       }
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[42px] transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
                     Start Day {enrolledProgress.nextDayNumber}
@@ -477,7 +477,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSetOpenProgramId(enrolledProgram.id)}
-                    className="inline-flex items-center justify-center gap-1 py-2.5 px-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-300 text-xs font-bold min-h-[42px] transition-colors"
+                    className="inline-flex items-center justify-center gap-1 py-2.5 px-3 rounded-full bg-white dark:bg-[#171E1C] border border-emerald-300 dark:border-white/[0.1] text-emerald-900 dark:text-emerald-300 text-xs font-bold min-h-[42px] transition-colors"
                   >
                     View 30-Day Grid
                   </button>
@@ -517,10 +517,10 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                     key={program.id}
                     type="button"
                     onClick={() => handleSetOpenProgramId(program.id)}
-                    className={`w-full text-left bg-white dark:bg-slate-900 border rounded-2xl p-4 space-y-2.5 shadow-xs transition-colors hover:border-emerald-500/50 ${
+                    className={`w-full text-left bg-white dark:bg-[#121716] border rounded-2xl p-4 space-y-2.5 shadow-xs transition-colors hover:border-emerald-500/50 ${
                       isActive
-                        ? 'border-emerald-500/70 dark:border-emerald-500/50'
-                        : 'border-slate-200 dark:border-slate-800'
+                        ? 'border-emerald-500/70 dark:border-emerald-400/40'
+                        : 'border-slate-200 dark:border-white/[0.07]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">

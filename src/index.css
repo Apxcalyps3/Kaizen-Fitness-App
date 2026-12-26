@@ -12,10 +12,17 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  html.dark {
+    --color-slate-950: #090C0B;
+    --color-slate-900: #121716;
+    --color-slate-800: #1E2724;
+    --color-slate-700: #2A3531;
+  }
+
   html.dark,
   html.dark body {
-    background-color: #020617;
-    color: #f1f5f9;
+    background-color: #090C0B;
+    color: #F1F5F3;
   }
 
   button,
@@ -40,6 +47,33 @@
 
 .pt-safe {
   padding-top: max(env(safe-area-inset-top), 0.75rem);
+}
+
+/* Subtle top radial emerald ambient glow */
+.kaizen-ambient-glow {
+  background: radial-gradient(
+    ellipse 85% 65% at 50% 0%,
+    rgba(6, 95, 70, 0.08) 0%,
+    rgba(6, 95, 70, 0) 75%
+  );
+}
+
+html.dark .kaizen-ambient-glow {
+  background: radial-gradient(
+    ellipse 88% 70% at 50% -10%,
+    rgba(16, 185, 129, 0.16) 0%,
+    rgba(16, 185, 129, 0.05) 45%,
+    rgba(9, 12, 11, 0) 78%
+  );
+}
+
+/* Subtle luminous emerald glow for primary pill CTAs */
+.kaizen-glow-cta {
+  box-shadow: 0 4px 14px -4px rgba(6, 95, 70, 0.35);
+}
+
+html.dark .kaizen-glow-cta {
+  box-shadow: 0 6px 22px -6px rgba(16, 185, 129, 0.55);
 }
 
 /* Subtle horizontal scrollbar hiding for pill filters */

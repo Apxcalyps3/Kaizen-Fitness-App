@@ -36,6 +36,7 @@ import {
   lbsToKg,
   shiftDateKey,
 } from '../utils/nutrition';
+import { writeNutritionEntry, writeWeightEntry } from '../utils/healthConnect';
 
 type BodySubTab = 'tracker' | 'calculator' | 'meals';
 
@@ -252,14 +253,28 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
       setFoodError('Enter a meal name and calories.');
       return;
     }
+    const calories = Number(foodCals) || 0;
+    const protein = Number(foodProtein) || 0;
+    const carbs = foodCarbs === '' ? undefined : Number(foodCarbs);
+    const fat = foodFat === '' ? undefined : Number(foodFat);
     addCalorieLog({
       date: selectedDate,
       name: foodName,
-      calories: Number(foodCals) || 0,
-      protein: Number(foodProtein) || 0,
-      carbs: foodCarbs === '' ? undefined : Number(foodCarbs),
-      fat: foodFat === '' ? undefined : Number(foodFat),
+      calories,
+      protein,
+      carbs,
+      fat,
     });
+    if (settings.healthConnectAutoSync && settings.syncNutrition) {
+      void writeNutritionEntry({
+        name: foodName.trim(),
+        date: selectedDate,
+        calories,
+        protein,
+        carbs,
+        fat,
+      });
+    }
     setFoodName('');
     setFoodCals('');
     setFoodProtein('');
@@ -278,6 +293,16 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
       carbs: meal.carbs,
       fat: meal.fat,
     });
+    if (settings.healthConnectAutoSync && settings.syncNutrition) {
+      void writeNutritionEntry({
+        name: meal.name,
+        date: dateKey,
+        calories: meal.calories,
+        protein: meal.protein,
+        carbs: meal.carbs,
+        fat: meal.fat,
+      });
+    }
     showToast(`Logged ${meal.name} (${meal.calories} kcal)`);
   };
 
@@ -286,11 +311,15 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
     const numeric = Number(weightInput);
     if (!weightInput || Number.isNaN(numeric) || numeric <= 0) return;
     const weightKg = settings.weightUnit === 'lbs' ? lbsToKg(numeric) : numeric;
+    const targetDate = weightDate || selectedDate;
     addWeightEntry({
-      date: weightDate || selectedDate,
+      date: targetDate,
       weightKg,
       note: weightNote,
     });
+    if (settings.healthConnectAutoSync && settings.syncWeight) {
+      void writeWeightEntry({ date: targetDate, weightKg });
+    }
     setWeightInput('');
     setWeightNote('');
     setShowWeightForm(false);
@@ -354,7 +383,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
       <div
         role="tablist"
         aria-label="Body and Nutrition sections"
-        className="grid grid-cols-3 bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 gap-1"
+        className="grid grid-cols-3 bg-slate-200/70 dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1"
       >
         {([
           { id: 'tracker', label: 'Tracker', icon: Flame },
@@ -369,9 +398,9 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
               role="tab"
               aria-selected={active}
               onClick={() => setSubTab(id)}
-              className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors min-h-[38px] ${
+              className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-bold transition-all min-h-[38px] ${
                 active
-                  ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs'
+                  ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] shadow-xs dark:shadow-[0_0_16px_rgba(16,185,129,0.35)]'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -422,16 +451,16 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
             </button>
           </div>
 
-          {/* Daily Summary Card */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3.5 shadow-xs">
-            <div className="flex items-center justify-between">
+          {/* Daily Summary — Macro Stat Cards */}
+          <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Daily Summary
+                Daily Nutrition
               </h3>
               <span
-                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                   remainingCalories >= 0
-                    ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-300'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-400/35 text-emerald-900 dark:text-emerald-300'
                     : 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300'
                 }`}
               >
@@ -441,66 +470,80 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
               </span>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  Calories
+            <div className="grid grid-cols-3 gap-2">
+              {/* Calories Tile */}
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#171E1C] border border-slate-200/80 dark:border-white/[0.06] p-2.5 flex flex-col justify-between gap-2 min-w-0">
+                <span className="h-7 w-7 rounded-xl bg-amber-50 dark:bg-amber-500/15 flex items-center justify-center shrink-0">
+                  <Flame className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
                 </span>
-                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                  <strong className="text-slate-900 dark:text-white">
-                    {totals.calories}
-                  </strong>{' '}
-                  / {bodyProfile.dailyCalorieTarget} kcal
-                </span>
+                <div className="min-w-0">
+                  <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums leading-tight truncate">
+                    {totals.calories.toLocaleString()}
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
+                    / {bodyProfile.dailyCalorieTarget.toLocaleString()} kcal
+                  </div>
+                </div>
+                <div className="h-1 w-full bg-slate-200 dark:bg-white/[0.08] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      remainingCalories < 0
+                        ? 'bg-rose-600'
+                        : 'bg-amber-600 dark:bg-amber-400'
+                    }`}
+                    style={{ width: `${caloriePct}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-950 rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    remainingCalories < 0
-                      ? 'bg-rose-600'
-                      : 'bg-emerald-800 dark:bg-emerald-500'
-                  }`}
-                  style={{ width: `${caloriePct}%` }}
-                />
-              </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  Protein
+              {/* Protein Tile */}
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#171E1C] border border-slate-200/80 dark:border-white/[0.06] p-2.5 flex flex-col justify-between gap-2 min-w-0">
+                <span className="h-7 w-7 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center shrink-0">
+                  <Scale className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
                 </span>
-                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                  <strong className="text-slate-900 dark:text-white">
+                <div className="min-w-0">
+                  <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums leading-tight truncate">
                     {totals.protein}g
-                  </strong>{' '}
-                  / {bodyProfile.dailyProteinTarget}g
-                </span>
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
+                    / {bodyProfile.dailyProteinTarget}g P
+                  </div>
+                </div>
+                <div className="h-1 w-full bg-slate-200 dark:bg-white/[0.08] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-700 dark:bg-emerald-400 rounded-full transition-all duration-300"
+                    style={{ width: `${proteinPct}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-950 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-emerald-600 dark:bg-emerald-400 rounded-full transition-all duration-300"
-                  style={{ width: `${proteinPct}%` }}
-                />
+
+              {/* Carbs / Fat Tile */}
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#171E1C] border border-slate-200/80 dark:border-white/[0.06] p-2.5 flex flex-col justify-between gap-2 min-w-0">
+                <span className="h-7 w-7 rounded-xl bg-teal-50 dark:bg-teal-500/15 flex items-center justify-center shrink-0">
+                  <Utensils className="h-3.5 w-3.5 text-teal-800 dark:text-teal-300" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums leading-tight truncate">
+                    {totals.carbs}g
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
+                    C · {totals.fat}g F
+                  </div>
+                </div>
+                <div className="h-1 w-full bg-slate-200 dark:bg-white/[0.08] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-teal-700 dark:bg-teal-400 rounded-full transition-all duration-300"
+                    style={{ width: totals.carbs > 0 || totals.fat > 0 ? '100%' : '0%' }}
+                  />
+                </div>
               </div>
             </div>
-
-            {(totals.carbs > 0 || totals.fat > 0) && (
-              <div className="flex items-center gap-3 pt-1 text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800">
-                <span>
-                  Carbs: <strong className="text-slate-700 dark:text-slate-200">{totals.carbs}g</strong>
-                </span>
-                <span>
-                  Fat: <strong className="text-slate-700 dark:text-slate-200">{totals.fat}g</strong>
-                </span>
-              </div>
-            )}
           </div>
 
           {/* Quick-Add Food + Saved Meals Chips */}
           <form
             onSubmit={handleQuickAddFood}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs"
+            className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs"
           >
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
               Quick-Add Food
@@ -616,7 +659,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-bold min-h-[42px] inline-flex items-center justify-center gap-1.5"
+              className="w-full py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[42px] inline-flex items-center justify-center gap-1.5 kaizen-glow-cta transition-all"
             >
               <Plus className="h-4 w-4" />
               Log Food
@@ -1104,7 +1147,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
             <button
               type="button"
               onClick={handleSaveTargets}
-              className="w-full py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-bold min-h-[46px] inline-flex items-center justify-center gap-1.5"
+              className="w-full py-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[46px] inline-flex items-center justify-center gap-1.5 kaizen-glow-cta transition-all"
             >
               <BookmarkPlus className="h-4 w-4" />
               Save as Daily Target
@@ -1232,7 +1275,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
               )}
               <button
                 type="submit"
-                className="flex-[1.6] py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-bold min-h-[42px]"
+                className="flex-[1.6] py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
               >
                 {editingMealId ? 'Update Meal' : 'Save Meal'}
               </button>

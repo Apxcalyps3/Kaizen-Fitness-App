@@ -38,6 +38,7 @@ import {
   cancelRestCompleteNotification,
   scheduleRestCompleteNotification,
 } from '../utils/notifications';
+import { writeWorkoutSession } from '../utils/healthConnect';
 import {
   formatUpNextCue,
   formatWorkStartCue,
@@ -565,6 +566,15 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
       completeProgramDay(programContext.dayNumber, saved.id);
     }
 
+    if (settings.healthConnectAutoSync && settings.syncWorkouts) {
+      void writeWorkoutSession({
+        title: plan.name,
+        startedAt: startedAtRef.current,
+        completedAt,
+        activeCalories: Math.max(20, Math.round((elapsedSeconds / 60) * 6)),
+      });
+    }
+
     stopSpeaking();
     clearRestTimer();
     setActiveWorkTimer(null);
@@ -591,10 +601,10 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
     return (
       <div
         key={`${entry.exerciseId}-${eIdx}`}
-        className={`bg-white dark:bg-slate-900 border rounded-2xl p-3.5 space-y-3 transition-colors ${
+        className={`bg-white dark:bg-[#121716] border rounded-2xl p-3.5 space-y-3 transition-colors ${
           isHighlighted
             ? 'border-emerald-600 dark:border-emerald-400 ring-2 ring-emerald-500/30 shadow-sm'
-            : 'border-slate-200 dark:border-slate-800 shadow-xs'
+            : 'border-slate-200 dark:border-white/[0.07] shadow-xs'
         }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -936,7 +946,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
             <button
               type="button"
               onClick={handleFinish}
-              className="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-bold min-h-[40px]"
+              className="px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[40px] kaizen-glow-cta transition-all"
             >
               Finish
             </button>
@@ -947,16 +957,16 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
         <div
           role="tablist"
           aria-label="Workout view mode"
-          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+          className="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-100 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.07]"
         >
           <button
             type="button"
             role="tab"
             aria-selected={mode === 'checklist'}
             onClick={() => handleModeChange('checklist')}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors min-h-[36px] ${
+            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-bold transition-all min-h-[36px] ${
               mode === 'checklist'
-                ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs'
+                ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -968,9 +978,9 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
             role="tab"
             aria-selected={mode === 'guided'}
             onClick={() => handleModeChange('guided')}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors min-h-[36px] ${
+            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-bold transition-all min-h-[36px] ${
               mode === 'guided'
-                ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs'
+                ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >

@@ -579,7 +579,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       </div>
 
       {/* Main Hero Stage Card */}
-      <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-sm overflow-hidden">
+      <div className="relative bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 shadow-sm overflow-hidden">
         {/* 3-Second Get Ready Overlay */}
         {readyCountdown !== null && (
           <div
@@ -642,7 +642,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
               <button
                 type="button"
                 onClick={handleCompleteOrNext}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[42px]"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
               >
                 <SkipForward className="h-4 w-4" />
                 Skip Rest
@@ -800,7 +800,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                 <button
                   type="button"
                   onClick={handleManualDone}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[42px]"
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
                 >
                   <Check className="h-4 w-4" />
                   Complete Set Early
@@ -837,7 +837,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                     <button
                       type="button"
                       onClick={handleManualDone}
-                      className="inline-flex items-center gap-1 px-3.5 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[42px]"
+                      className="inline-flex items-center gap-1 px-4 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
                     >
                       <Check className="h-4 w-4" />
                       Done
@@ -889,14 +889,14 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       </div>
 
       {/* Bottom Media-Style Playback Controls */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 shadow-sm">
+      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-3 shadow-sm">
         <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2">
           <button
             type="button"
             onClick={handlePrev}
             disabled={safeStageIndex === 0}
             aria-label="Previous stage"
-            className="h-12 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-slate-800 dark:text-white flex items-center justify-center gap-1 text-xs font-bold"
+            className="h-12 rounded-full bg-slate-100 dark:bg-[#171E1C] hover:bg-slate-200 dark:hover:bg-[#1E2724] disabled:opacity-40 disabled:pointer-events-none text-slate-800 dark:text-white flex items-center justify-center gap-1 text-xs font-bold border border-transparent dark:border-white/[0.06]"
           >
             <SkipBack className="h-4 w-4" />
             Prev
@@ -906,7 +906,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
             type="button"
             onClick={handlePlayPause}
             aria-label={isPlaying ? 'Pause guided workout' : 'Play guided workout'}
-            className="h-14 w-14 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white flex items-center justify-center shadow-md shadow-emerald-950/20 active:scale-95 transition-transform"
+            className="h-14 w-14 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] flex items-center justify-center kaizen-glow-cta active:scale-95 transition-all"
           >
             {isPlaying ? (
               <Pause className="h-6 w-6 fill-current" />
@@ -919,7 +919,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
             type="button"
             onClick={handleCompleteOrNext}
             aria-label={isRest ? 'Skip rest to next exercise' : 'Complete set and advance'}
-            className="h-12 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-300 flex items-center justify-center gap-1 text-xs font-bold"
+            className="h-12 rounded-full bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-400/30 text-emerald-900 dark:text-emerald-300 flex items-center justify-center gap-1 text-xs font-bold"
           >
             {isRest ? 'Skip' : 'Next'}
             <SkipForward className="h-4 w-4" />
