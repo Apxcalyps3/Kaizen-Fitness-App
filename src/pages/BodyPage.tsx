@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookmarkPlus,
   Calculator,
@@ -52,7 +52,11 @@ function bmiBadgeClasses(category: ReturnType<typeof getBmiCategory>): string {
   }
 }
 
-export const BodyPage: React.FC = () => {
+interface BodyPageProps {
+  initialDate?: string;
+}
+
+export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
   const {
     settings,
     bodyProfile,
@@ -72,8 +76,15 @@ export const BodyPage: React.FC = () => {
   const isDark = settings.theme === 'dark';
   const todayKey = useMemo(() => getLocalDateKey(), []);
   const [subTab, setSubTab] = useState<BodySubTab>('tracker');
-  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  const [selectedDate, setSelectedDate] = useState<string>(initialDate ?? todayKey);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialDate) {
+      setSelectedDate(initialDate);
+      setSubTab('tracker');
+    }
+  }, [initialDate]);
 
   const showToast = (msg: string) => {
     setToast(msg);

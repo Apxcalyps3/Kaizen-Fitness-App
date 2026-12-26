@@ -1,0 +1,558 @@
+import { buildThirtyDaySchedule } from '../data/programs';
+import type { CreatePlanInput } from '../store/useFitnessStore';
+import type {
+  Difficulty,
+  Exercise,
+  MuscleGroup,
+  NutritionGoal,
+  PlannedExercise,
+  ProgramDayTemplate,
+  ProgramEquipmentTag,
+  WorkoutProgram,
+} from '../types/workout';
+import { generateId } from './feedback';
+
+export type GeneratorEquipment = 'bodyweight' | 'dumbbell' | 'full_gym';
+export type GeneratorDuration = 30 | 45 | 60;
+export type GeneratorOutputMode = 'weekly_split' | 'program_30';
+
+export interface PlanGeneratorConfig {
+  daysPerWeek: number;
+  scheduledDays: string[];
+  durationMinutes: GeneratorDuration;
+  goal: NutritionGoal;
+  equipment: GeneratorEquipment;
+  difficulty: Difficulty;
+  lowImpact: boolean;
+  outputMode: GeneratorOutputMode;
+  seed: number;
+  customName?: string;
+}
+
+export interface GeneratedPlanBundle {
+  splitLabel: string;
+  plans: CreatePlanInput[];
+  program: WorkoutProgram;
+}
+
+export const HIGH_IMPACT_EXERCISE_IDS = new Set<string>([
+  'ex-depth-jumps',
+  'ex-tuck-jumps',
+  'ex-burpees',
+  'ex-box-jumps',
+  'ex-lunge-jumps',
+  'ex-jump-squats',
+  'ex-broad-jumps',
+  'ex-plyo-push-ups',
+  'ex-clap-push-ups',
+  'ex-single-leg-hops',
+  'ex-explosive-pull-ups',
+]);
+
+const TIME_BASED_EXERCISE_IDS = new Set<string>([
+  'ex-plank',
+  'ex-side-plank',
+  'ex-hollow-body-hold',
+  'ex-superman-hold',
+  'ex-wall-sit',
+  'ex-l-sit-hold',
+  'ex-farmers-walk',
+  'ex-jumping-jacks',
+  'ex-high-knees',
+  'ex-mountain-climbers',
+  'ex-battle-ropes',
+  'ex-jump-rope',
+  'ex-incline-walk',
+  'ex-rowing-machine',
+  'ex-flutter-kicks',
+]);
+
+export function shouldSuggestLowImpact(
+  bmi: number,
+  difficulty: Difficulty
+): boolean {
+  return (Number.isFinite(bmi) && bmi >= 30) || difficulty === 'Beginner';
+}
+
+export function getDefaultScheduledDays(daysPerWeek: number): string[] {
+  const safe = Math.max(2, Math.min(6, Math.round(daysPerWeek)));
+  switch (safe) {
+    case 2:
+      return ['Mon', 'Thu'];
+    case 3:
+      return ['Mon', 'Wed', 'Fri'];
+    case 4:
+      return ['Mon', 'Tue', 'Thu', 'Fri'];
+    case 5:
+      return ['Mon', 'Tue', 'Wed', 'Fri', 'Sat'];
+    case 6:
+      return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    default:
+      return ['Mon', 'Tue', 'Thu', 'Fri'];
+  }
+}
+
+export function filterExercisesForConfig(
+  pool: Exercise[],
+  config: Pick<PlanGeneratorConfig, 'equipment' | 'difficulty' | 'lowImpact'>
+): Exercise[] {
+  return pool.filter((ex) => {
+    if (config.equipment === 'bodyweight' && ex.equipment !== 'Bodyweight') {
+      return false;
+    }
+    if (
+      config.equipment === 'dumbbell' &&
+      ex.equipment !== 'Bodyweight' &&
+      ex.equipment !== 'Dumbbell'
+    ) {
+      return false;
+    }
+    if (
+      config.lowImpact &&
+      (ex.trainingStyle === 'Plyometrics' || HIGH_IMPACT_EXERCISE_IDS.has(ex.id))
+    ) {
+      return false;
+    }
+    if (config.difficulty === 'Beginner' && ex.difficulty === 'Advanced') {
+      return false;
+    }
+    return true;
+  });
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a += 0x6d2b79f5;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface DayBlueprint {
+  title: string;
+  focus: string;
+  slots: MuscleGroup[][];
+}
+
+function getSplitBlueprints(
+  daysPerWeek: number,
+  difficulty: Difficulty
+): { splitLabel: string; days: DayBlueprint[] } {
+  const safe = Math.max(2, Math.min(6, Math.round(daysPerWeek)));
+
+  if (safe === 2) {
+    return {
+      splitLabel: 'Full Body (2-Day)',
+      days: [
+        {
+          title: 'Full Body A',
+          focus: 'Push, Pull, Legs & Core',
+          slots: [
+            ['Chest'],
+            ['Back'],
+            ['Legs'],
+            ['Shoulders'],
+            ['Arms'],
+            ['Core'],
+          ],
+        },
+        {
+          title: 'Full Body B',
+          focus: 'Lower, Back, Press & Core',
+          slots: [
+            ['Legs'],
+            ['Back'],
+            ['Chest'],
+            ['Core'],
+            ['Shoulders'],
+            ['Arms'],
+          ],
+        },
+      ],
+    };
+  }
+
+  if (safe === 3) {
+    if (difficulty === 'Beginner') {
+      return {
+        splitLabel: 'Full Body (3-Day)',
+        days: [
+          {
+            title: 'Full Body A',
+            focus: 'Balanced Strength & Core',
+            slots: [['Chest'], ['Back'], ['Legs'], ['Shoulders'], ['Core'], ['Arms']],
+          },
+          {
+            title: 'Full Body B',
+            focus: 'Lower Priority & Conditioning',
+            slots: [['Legs'], ['Back'], ['Chest'], ['Core'], ['Cardio', 'Core'], ['Arms']],
+          },
+          {
+            title: 'Full Body C',
+            focus: 'Upper Focus & Stability',
+            slots: [['Chest'], ['Legs'], ['Back'], ['Shoulders'], ['Arms'], ['Core']],
+          },
+        ],
+      };
+    }
+
+    return {
+      splitLabel: 'Push / Pull / Legs (3-Day)',
+      days: [
+        {
+          title: 'Push Day',
+          focus: 'Chest, Shoulders & Triceps',
+          slots: [['Chest'], ['Shoulders'], ['Chest'], ['Arms'], ['Shoulders'], ['Core']],
+        },
+        {
+          title: 'Pull Day',
+          focus: 'Back, Rear Delts & Biceps',
+          slots: [['Back'], ['Back'], ['Shoulders'], ['Arms'], ['Back'], ['Core']],
+        },
+        {
+          title: 'Legs & Core',
+          focus: 'Quads, Hamstrings, Glutes & Abs',
+          slots: [['Legs'], ['Legs'], ['Legs'], ['Legs'], ['Core'], ['Cardio', 'Core']],
+        },
+      ],
+    };
+  }
+
+  if (safe === 4) {
+    return {
+      splitLabel: 'Upper / Lower (4-Day)',
+      days: [
+        {
+          title: 'Upper A',
+          focus: 'Push-Led Strength',
+          slots: [['Chest'], ['Back'], ['Shoulders'], ['Arms'], ['Chest'], ['Back']],
+        },
+        {
+          title: 'Lower A',
+          focus: 'Quads & Core',
+          slots: [['Legs'], ['Legs'], ['Legs'], ['Core'], ['Legs'], ['Cardio', 'Core']],
+        },
+        {
+          title: 'Upper B',
+          focus: 'Pull-Led Volume',
+          slots: [['Back'], ['Chest'], ['Shoulders'], ['Arms'], ['Back'], ['Arms']],
+        },
+        {
+          title: 'Lower B',
+          focus: 'Posterior Chain & Core',
+          slots: [['Legs'], ['Legs'], ['Legs'], ['Core'], ['Core'], ['Legs']],
+        },
+      ],
+    };
+  }
+
+  if (safe === 5) {
+    return {
+      splitLabel: '5-Day Hybrid Split',
+      days: [
+        {
+          title: 'Upper Push',
+          focus: 'Chest, Shoulders & Triceps',
+          slots: [['Chest'], ['Shoulders'], ['Chest'], ['Arms'], ['Shoulders'], ['Core']],
+        },
+        {
+          title: 'Lower Quads & Glutes',
+          focus: 'Quad-Dominant Legs & Calves',
+          slots: [['Legs'], ['Legs'], ['Legs'], ['Legs'], ['Core'], ['Legs']],
+        },
+        {
+          title: 'Upper Pull',
+          focus: 'Back, Traps & Biceps',
+          slots: [['Back'], ['Back'], ['Shoulders'], ['Arms'], ['Back'], ['Core']],
+        },
+        {
+          title: 'Lower Hinge & Core',
+          focus: 'Hamstrings, Glutes & Stability',
+          slots: [['Legs'], ['Legs'], ['Legs'], ['Core'], ['Core'], ['Cardio', 'Core']],
+        },
+        {
+          title: 'Conditioning & Core',
+          focus: 'Stamina, Midline & Athletic Flow',
+          slots: [['Cardio', 'Legs'], ['Core'], ['Chest', 'Legs'], ['Core'], ['Back', 'Cardio'], ['Cardio', 'Core']],
+        },
+      ],
+    };
+  }
+
+  return {
+    splitLabel: 'Push / Pull / Legs (6-Day)',
+    days: [
+      {
+        title: 'Push A',
+        focus: 'Chest, Shoulders & Triceps',
+        slots: [['Chest'], ['Shoulders'], ['Chest'], ['Arms'], ['Shoulders'], ['Core']],
+      },
+      {
+        title: 'Pull A',
+        focus: 'Back, Rear Delts & Biceps',
+        slots: [['Back'], ['Back'], ['Shoulders'], ['Arms'], ['Back'], ['Core']],
+      },
+      {
+        title: 'Legs A',
+        focus: 'Quads, Glutes & Calves',
+        slots: [['Legs'], ['Legs'], ['Legs'], ['Legs'], ['Core'], ['Cardio', 'Core']],
+      },
+      {
+        title: 'Push B',
+        focus: 'Incline, Delts & Triceps',
+        slots: [['Chest'], ['Shoulders'], ['Arms'], ['Chest'], ['Shoulders'], ['Core']],
+      },
+      {
+        title: 'Pull B',
+        focus: 'Rows, Lats & Biceps',
+        slots: [['Back'], ['Back'], ['Arms'], ['Shoulders'], ['Back'], ['Core']],
+      },
+      {
+        title: 'Legs B',
+        focus: 'Hinge, Unilateral & Core',
+        slots: [['Legs'], ['Legs'], ['Legs'], ['Core'], ['Legs'], ['Core']],
+      },
+    ],
+  };
+}
+
+function getExerciseCount(duration: GeneratorDuration): number {
+  if (duration === 30) return 4;
+  if (duration === 45) return 5;
+  return 6;
+}
+
+function equipmentTagFromConfig(eq: GeneratorEquipment): ProgramEquipmentTag {
+  if (eq === 'bodyweight') return 'Bodyweight';
+  if (eq === 'dumbbell') return 'Dumbbell';
+  return 'Full Gym';
+}
+
+function goalLabel(goal: NutritionGoal): string {
+  if (goal === 'cut') return 'Cut';
+  if (goal === 'bulk') return 'Bulk';
+  return 'Maintain';
+}
+
+function scoreExercise(
+  ex: Exercise,
+  config: PlanGeneratorConfig,
+  usedIdsInDay: Set<string>,
+  usedBaseInDay: Set<string>,
+  usedIdsInProgram: Set<string>,
+  rand: () => number
+): number {
+  let score = rand() * 10;
+  if (!usedIdsInDay.has(ex.id)) score += 1000;
+  if (!ex.baseMovement || !usedBaseInDay.has(ex.baseMovement)) score += 200;
+  if (!usedIdsInProgram.has(ex.id)) score += 35;
+
+  if (config.equipment === 'dumbbell' && ex.equipment === 'Dumbbell') score += 28;
+  if (
+    config.equipment === 'full_gym' &&
+    (ex.equipment === 'Barbell' || ex.equipment === 'Cable' || ex.equipment === 'Machine')
+  ) {
+    score += 18;
+  }
+  if (ex.difficulty === config.difficulty) score += 22;
+  else if (
+    config.difficulty === 'Intermediate' &&
+    ex.difficulty === 'Beginner'
+  ) {
+    score += 10;
+  }
+
+  return score;
+}
+
+function tunePrescription(
+  ex: Exercise,
+  slotIndex: number,
+  goal: NutritionGoal,
+  useSuperset: boolean
+): {
+  sets: number;
+  reps: string;
+  restSeconds: number;
+  setStyle?: PlannedExercise['setStyle'];
+  workSeconds?: number;
+} {
+  const isTimed = TIME_BASED_EXERCISE_IDS.has(ex.id);
+
+  if (goal === 'cut') {
+    if (isTimed) {
+      return {
+        sets: 3,
+        reps: '40s',
+        restSeconds: useSuperset ? 45 : 45,
+        setStyle: 'timed',
+        workSeconds: 40,
+      };
+    }
+    return {
+      sets: 3,
+      reps: '12-15',
+      restSeconds: useSuperset ? 60 : 50,
+    };
+  }
+
+  if (goal === 'bulk') {
+    if (isTimed) {
+      return {
+        sets: 3,
+        reps: '45s',
+        restSeconds: 60,
+        setStyle: 'timed',
+        workSeconds: 45,
+      };
+    }
+    return {
+      sets: slotIndex < 2 ? 4 : 3,
+      reps: slotIndex < 2 ? '6-8' : '8-10',
+      restSeconds: useSuperset ? 75 : slotIndex < 2 ? 120 : 90,
+    };
+  }
+
+  // maintain
+  if (isTimed) {
+    return {
+      sets: 3,
+      reps: '40s',
+      restSeconds: 60,
+      setStyle: 'timed',
+      workSeconds: 40,
+    };
+  }
+  return {
+    sets: 3,
+    reps: '10-12',
+    restSeconds: useSuperset ? 60 : 75,
+  };
+}
+
+export function generateSmartPlans(
+  config: PlanGeneratorConfig,
+  exercisePool: Exercise[]
+): GeneratedPlanBundle {
+  const filteredPool = filterExercisesForConfig(exercisePool, config);
+  const safePool = filteredPool.length > 0 ? filteredPool : exercisePool;
+  const { splitLabel, days } = getSplitBlueprints(
+    config.daysPerWeek,
+    config.difficulty
+  );
+  const exerciseCount = getExerciseCount(config.durationMinutes);
+  const useSupersets = config.durationMinutes === 30;
+  const eqTag = equipmentTagFromConfig(config.equipment);
+  const activeWeekdays =
+    config.scheduledDays.length > 0
+      ? config.scheduledDays
+      : getDefaultScheduledDays(days.length);
+
+  const usedIdsInProgram = new Set<string>();
+  const plans: CreatePlanInput[] = [];
+  const templates: ProgramDayTemplate[] = [];
+
+  days.forEach((blueprint, dayIdx) => {
+    const usedIdsInDay = new Set<string>();
+    const usedBaseInDay = new Set<string>();
+    const dayExercises: PlannedExercise[] = [];
+    const targetSlots = blueprint.slots.slice(0, exerciseCount);
+
+    targetSlots.forEach((muscleOptions, slotIdx) => {
+      const rand = mulberry32(
+        config.seed * 7919 + dayIdx * 97 + slotIdx * 31 + 17
+      );
+
+      let candidates = safePool.filter(
+        (ex) =>
+          muscleOptions.includes(ex.muscleGroup) && !usedIdsInDay.has(ex.id)
+      );
+      if (candidates.length === 0) {
+        candidates = safePool.filter((ex) => !usedIdsInDay.has(ex.id));
+      }
+      if (candidates.length === 0) {
+        candidates = safePool;
+      }
+
+      let best = candidates[0];
+      let bestScore = -Infinity;
+      for (const candidate of candidates) {
+        const s = scoreExercise(
+          candidate,
+          config,
+          usedIdsInDay,
+          usedBaseInDay,
+          usedIdsInProgram,
+          rand
+        );
+        if (s > bestScore) {
+          bestScore = s;
+          best = candidate;
+        }
+      }
+
+      if (!best) return;
+      usedIdsInDay.add(best.id);
+      usedIdsInProgram.add(best.id);
+      if (best.baseMovement) usedBaseInDay.add(best.baseMovement);
+
+      const pairIndex = Math.floor(slotIdx / 2);
+      const shouldPair =
+        useSupersets &&
+        (slotIdx < targetSlots.length - 1 || slotIdx % 2 === 1);
+      const prescription = tunePrescription(best, slotIdx, config.goal, shouldPair);
+
+      dayExercises.push({
+        id: `gen-d${dayIdx + 1}-s${slotIdx + 1}-${config.seed}`,
+        exerciseId: best.id,
+        sets: prescription.sets,
+        reps: prescription.reps,
+        restSeconds: prescription.restSeconds,
+        setStyle: prescription.setStyle,
+        workSeconds: prescription.workSeconds,
+        groupId: shouldPair ? `gen-grp-${dayIdx + 1}-${pairIndex}-${config.seed}` : undefined,
+        groupType: shouldPair ? 'superset' : undefined,
+      });
+    });
+
+    const scheduledDay = activeWeekdays[dayIdx];
+    plans.push({
+      name: blueprint.title,
+      description: `${splitLabel} · ${config.durationMinutes}m · ${goalLabel(config.goal)} · ${eqTag}${config.lowImpact ? ' · Low-Impact' : ''}`,
+      scheduledDays: scheduledDay ? [scheduledDay] : [],
+      exercises: dayExercises,
+    });
+
+    templates.push({
+      id: `tpl-custom-${dayIdx + 1}`,
+      title: blueprint.title,
+      focus: blueprint.focus,
+      exercises: dayExercises,
+    });
+  });
+
+  const programName =
+    config.customName?.trim() ||
+    `My 30-Day ${eqTag} ${goalLabel(config.goal)} Plan`;
+
+  const program: WorkoutProgram = {
+    id: generateId('prog-custom'),
+    name: programName,
+    description: `Generated ${splitLabel} (${config.durationMinutes} min, ${config.difficulty}${config.lowImpact ? ', Low-Impact' : ''}) with weekly progressive overload.`,
+    difficulty: config.difficulty,
+    equipmentTag: eqTag,
+    daysPerWeek: days.length,
+    durationDays: 30,
+    isCustom: true,
+    templates,
+    schedule: buildThirtyDaySchedule(templates, days.length),
+  };
+
+  return {
+    splitLabel,
+    plans,
+    program,
+  };
+}

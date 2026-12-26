@@ -84,10 +84,11 @@ export const TRAINING_STYLES: TrainingStyle[] = [
   'Cardio',
 ];
 
-export type StyleFilter = 'All' | 'Bodyweight' | 'Equipment' | TrainingStyle;
+export type StyleFilter = 'All' | 'Favorites' | 'Bodyweight' | 'Equipment' | TrainingStyle;
 
 export const STYLE_FILTERS: StyleFilter[] = [
   'All',
+  'Favorites',
   'Bodyweight',
   'Equipment',
   'Calisthenics',
@@ -103,6 +104,26 @@ export const DIFFICULTIES: Difficulty[] = [
   'Intermediate',
   'Advanced',
 ];
+
+export type SetStyle = 'standard' | 'dropset' | 'pyramid' | 'amrap' | 'timed';
+
+export const SET_STYLES: SetStyle[] = [
+  'standard',
+  'dropset',
+  'pyramid',
+  'amrap',
+  'timed',
+];
+
+export const SET_STYLE_LABELS: Record<SetStyle, string> = {
+  standard: 'Standard',
+  dropset: 'Drop Set',
+  pyramid: 'Pyramid',
+  amrap: 'AMRAP',
+  timed: 'Timed',
+};
+
+export type ExerciseGroupType = 'superset' | 'circuit';
 
 export type WeightUnit = 'kg' | 'lbs';
 export type AppTheme = 'light' | 'dark';
@@ -194,6 +215,8 @@ export interface Exercise {
   difficulty: Difficulty;
   baseMovement?: string;
   formTip: string;
+  steps?: string[];
+  commonMistake?: string;
   primaryMuscles: TargetMuscle[];
   secondaryMuscles?: TargetMuscle[];
   formGifUrl?: string;
@@ -208,6 +231,10 @@ export interface PlannedExercise {
   weight?: number;
   restSeconds: number;
   notes?: string;
+  groupId?: string;
+  groupType?: ExerciseGroupType;
+  setStyle?: SetStyle;
+  workSeconds?: number;
 }
 
 export interface WorkoutPlan {
@@ -225,12 +252,15 @@ export interface CompletedSet {
   reps: string;
   weight?: number;
   completed: boolean;
+  isDropSet?: boolean;
 }
 
 export interface WorkoutLogEntry {
   exerciseId: string;
   exerciseName: string;
   sets: CompletedSet[];
+  setStyle?: SetStyle;
+  groupLabel?: string;
 }
 
 export interface WorkoutLog {
@@ -249,6 +279,60 @@ export interface AppSettings {
   defaultRestSeconds: number;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
+  voiceEnabled: boolean;
+  workoutRemindersEnabled: boolean;
+  workoutReminderTime: string; // HH:MM (24h)
+  restTimerNotificationEnabled: boolean;
+  dailyCheckInEnabled: boolean;
+  dailyCheckInTime: string; // HH:MM (24h)
+}
+
+export type ProgramEquipmentTag = 'Bodyweight' | 'Dumbbell' | 'Full Gym';
+
+export interface ProgramProgressionModifier {
+  extraSets?: number;
+  extraReps?: number;
+  restDeltaSeconds?: number;
+  label?: string;
+}
+
+export interface ProgramDayTemplate {
+  id: string;
+  title: string;
+  focus: string;
+  exercises: PlannedExercise[];
+}
+
+export interface ProgramScheduleDay {
+  dayNumber: number;
+  type: 'workout' | 'rest';
+  templateId?: string;
+  title: string;
+  progression?: ProgramProgressionModifier;
+}
+
+export interface WorkoutProgram {
+  id: string;
+  name: string;
+  description: string;
+  difficulty: Difficulty;
+  equipmentTag: ProgramEquipmentTag;
+  daysPerWeek: number;
+  durationDays: 30;
+  isCustom?: boolean;
+  templates: ProgramDayTemplate[];
+  schedule: ProgramScheduleDay[];
+}
+
+export interface ProgramCompletedDay {
+  completedAt: string;
+  logId?: string;
+}
+
+export interface ProgramEnrollment {
+  programId: string;
+  startedAt: string;
+  completedDays: Record<number, ProgramCompletedDay>;
 }
 
 export interface FitnessState {
@@ -261,4 +345,7 @@ export interface FitnessState {
   savedMeals: SavedMeal[];
   calorieLogs: CalorieLogEntry[];
   stepEntries: StepEntry[];
+  favoriteExerciseIds: string[];
+  activeProgram: ProgramEnrollment | null;
+  customPrograms: WorkoutProgram[];
 }

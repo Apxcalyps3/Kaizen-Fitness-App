@@ -7,6 +7,7 @@ import {
   STARTER_MEALS,
   STARTER_PLANS,
 } from '../data/exercises';
+import { CURATED_PROGRAMS } from '../data/programs';
 import type {
   AppSettings,
   BodyProfile,
@@ -17,6 +18,7 @@ import type {
   FitnessState,
   MuscleGroup,
   PlannedExercise,
+  ProgramEnrollment,
   SavedMeal,
   StepEntry,
   StepSource,
@@ -25,6 +27,7 @@ import type {
   WeightEntry,
   WorkoutLog,
   WorkoutPlan,
+  WorkoutProgram,
 } from '../types/workout';
 import { generateId } from '../utils/feedback';
 
@@ -50,6 +53,13 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
         trainingStyle: ex.trainingStyle || starter.trainingStyle,
         difficulty: ex.difficulty || starter.difficulty,
         baseMovement: ex.baseMovement || starter.baseMovement,
+        steps:
+          Array.isArray(ex.steps) && ex.steps.length > 0
+            ? ex.steps
+            : starter.steps
+              ? [...starter.steps]
+              : undefined,
+        commonMistake: ex.commonMistake || starter.commonMistake,
         primaryMuscles:
           Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0
             ? ex.primaryMuscles
@@ -85,6 +95,7 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
     if (!existingIds.has(starter.id)) {
       hydrated.push({
         ...starter,
+        steps: starter.steps ? [...starter.steps] : undefined,
         primaryMuscles: [...starter.primaryMuscles],
         secondaryMuscles: starter.secondaryMuscles
           ? [...starter.secondaryMuscles]
@@ -133,19 +144,83 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
         .sort((a, b) => b.date.localeCompare(a.date))
     : [];
 
+  const favoriteExerciseIds = Array.isArray(candidate.favoriteExerciseIds)
+    ? candidate.favoriteExerciseIds.filter((id): id is string => typeof id === 'string')
+    : [];
+
+  const customPrograms: WorkoutProgram[] = Array.isArray(candidate.customPrograms)
+    ? candidate.customPrograms.filter(
+        (p): p is WorkoutProgram =>
+          Boolean(p) &&
+          typeof p === 'object' &&
+          typeof p.id === 'string' &&
+          typeof p.name === 'string' &&
+          Array.isArray(p.templates) &&
+          Array.isArray(p.schedule)
+      )
+    : [];
+
+  const rawActive = candidate.activeProgram;
+  const activeProgram: ProgramEnrollment | null =
+    rawActive &&
+    typeof rawActive === 'object' &&
+    typeof rawActive.programId === 'string' &&
+    typeof rawActive.startedAt === 'string' &&
+    rawActive.completedDays &&
+    typeof rawActive.completedDays === 'object'
+      ? {
+          programId: rawActive.programId,
+          startedAt: rawActive.startedAt,
+          completedDays: { ...rawActive.completedDays },
+        }
+      : null;
+
+  const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const rawSettings = candidate.settings;
+  const settings: AppSettings = {
+    ...DEFAULT_SETTINGS,
+    ...rawSettings,
+    voiceEnabled:
+      typeof rawSettings.voiceEnabled === 'boolean'
+        ? rawSettings.voiceEnabled
+        : DEFAULT_SETTINGS.voiceEnabled,
+    workoutRemindersEnabled:
+      typeof rawSettings.workoutRemindersEnabled === 'boolean'
+        ? rawSettings.workoutRemindersEnabled
+        : DEFAULT_SETTINGS.workoutRemindersEnabled,
+    workoutReminderTime:
+      typeof rawSettings.workoutReminderTime === 'string' &&
+      hhmmRegex.test(rawSettings.workoutReminderTime)
+        ? rawSettings.workoutReminderTime
+        : DEFAULT_SETTINGS.workoutReminderTime,
+    restTimerNotificationEnabled:
+      typeof rawSettings.restTimerNotificationEnabled === 'boolean'
+        ? rawSettings.restTimerNotificationEnabled
+        : DEFAULT_SETTINGS.restTimerNotificationEnabled,
+    dailyCheckInEnabled:
+      typeof rawSettings.dailyCheckInEnabled === 'boolean'
+        ? rawSettings.dailyCheckInEnabled
+        : DEFAULT_SETTINGS.dailyCheckInEnabled,
+    dailyCheckInTime:
+      typeof rawSettings.dailyCheckInTime === 'string' &&
+      hhmmRegex.test(rawSettings.dailyCheckInTime)
+        ? rawSettings.dailyCheckInTime
+        : DEFAULT_SETTINGS.dailyCheckInTime,
+  };
+
   return {
     exercises: hydrateExercises(candidate.exercises),
     plans: candidate.plans,
     logs: candidate.logs,
-    settings: {
-      ...DEFAULT_SETTINGS,
-      ...candidate.settings,
-    },
+    settings,
     bodyProfile,
     weightEntries,
     savedMeals,
     calorieLogs,
     stepEntries,
+    favoriteExerciseIds,
+    activeProgram,
+    customPrograms,
   };
 }
 
@@ -153,6 +228,7 @@ function createInitialState(): FitnessState {
   return {
     exercises: STARTER_EXERCISES.map((ex) => ({
       ...ex,
+      steps: ex.steps ? [...ex.steps] : undefined,
       primaryMuscles: [...ex.primaryMuscles],
       secondaryMuscles: ex.secondaryMuscles ? [...ex.secondaryMuscles] : undefined,
     })),
@@ -168,6 +244,9 @@ function createInitialState(): FitnessState {
     savedMeals: STARTER_MEALS.map((m) => ({ ...m })),
     calorieLogs: [],
     stepEntries: [],
+    favoriteExerciseIds: [],
+    activeProgram: null,
+    customPrograms: [],
   };
 }
 
@@ -218,6 +297,8 @@ export interface AddCustomExerciseInput {
   difficulty?: Difficulty;
   baseMovement?: string;
   formTip: string;
+  steps?: string[];
+  commonMistake?: string;
   primaryMuscles?: TargetMuscle[];
   secondaryMuscles?: TargetMuscle[];
   formGifUrl?: string;
@@ -233,13 +314,27 @@ export interface FitnessContextValue {
   savedMeals: SavedMeal[];
   calorieLogs: CalorieLogEntry[];
   stepEntries: StepEntry[];
+  favoriteExerciseIds: string[];
+  programs: WorkoutProgram[];
+  customPrograms: WorkoutProgram[];
+  activeProgram: ProgramEnrollment | null;
   getExerciseById: (id: string) => Exercise | undefined;
+  getProgramById: (id: string) => WorkoutProgram | undefined;
   createPlan: (input: CreatePlanInput) => WorkoutPlan;
+  saveGeneratedPlans: (inputs: CreatePlanInput[]) => WorkoutPlan[];
   updatePlan: (id: string, input: CreatePlanInput) => void;
   deletePlan: (id: string) => void;
   duplicatePlan: (id: string) => WorkoutPlan | undefined;
+  addExerciseToPlan: (planId: string, exerciseId: string) => void;
+  startProgram: (programId: string) => void;
+  completeProgramDay: (dayNumber: number, logId?: string) => void;
+  leaveProgram: () => void;
+  saveCustomProgram: (program: WorkoutProgram, autoStart?: boolean) => WorkoutProgram;
+  deleteCustomProgram: (programId: string) => void;
   addCustomExercise: (input: AddCustomExerciseInput) => Exercise;
+  updateCustomExercise: (id: string, input: AddCustomExerciseInput) => void;
   deleteCustomExercise: (id: string) => void;
+  toggleFavoriteExercise: (exerciseId: string) => void;
   saveWorkoutLog: (log: Omit<WorkoutLog, 'id'>) => WorkoutLog;
   deleteWorkoutLog: (id: string) => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
@@ -291,6 +386,11 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         sets: Math.max(1, Math.min(20, Math.round(pe.sets) || 1)),
         reps: pe.reps.trim() || '10',
         restSeconds: Math.max(0, Math.round(pe.restSeconds) || 0),
+        setStyle: pe.setStyle && pe.setStyle !== 'standard' ? pe.setStyle : undefined,
+        workSeconds:
+          pe.setStyle === 'timed'
+            ? Math.max(5, Math.min(600, Math.round(pe.workSeconds ?? 40)))
+            : undefined,
       })),
       createdAt: now,
       updatedAt: now,
@@ -319,6 +419,14 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 sets: Math.max(1, Math.min(20, Math.round(pe.sets) || 1)),
                 reps: pe.reps.trim() || '10',
                 restSeconds: Math.max(0, Math.round(pe.restSeconds) || 0),
+                setStyle:
+                  pe.setStyle && pe.setStyle !== 'standard'
+                    ? pe.setStyle
+                    : undefined,
+                workSeconds:
+                  pe.setStyle === 'timed'
+                    ? Math.max(5, Math.min(600, Math.round(pe.workSeconds ?? 40)))
+                    : undefined,
               })),
               updatedAt: now,
             }
@@ -339,15 +447,26 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const source = state.plans.find((p) => p.id === id);
       if (!source) return undefined;
       const now = new Date().toISOString();
+      const groupIdMap = new Map<string, string>();
       const copy: WorkoutPlan = {
         ...source,
         id: generateId('plan'),
         name: `${source.name} (Copy)`,
         scheduledDays: [...source.scheduledDays],
-        exercises: source.exercises.map((pe) => ({
-          ...pe,
-          id: generateId('pe'),
-        })),
+        exercises: source.exercises.map((pe) => {
+          let nextGroupId = pe.groupId;
+          if (pe.groupId) {
+            if (!groupIdMap.has(pe.groupId)) {
+              groupIdMap.set(pe.groupId, generateId('grp'));
+            }
+            nextGroupId = groupIdMap.get(pe.groupId);
+          }
+          return {
+            ...pe,
+            id: generateId('pe'),
+            groupId: nextGroupId,
+          };
+        }),
         createdAt: now,
         updatedAt: now,
       };
@@ -369,6 +488,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ? input.secondaryMuscles.filter((m) => !primaryMuscles.includes(m))
       : undefined;
     const trimmedGif = input.formGifUrl?.trim();
+    const cleanSteps = input.steps
+      ?.map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    const cleanMistake = input.commonMistake?.trim();
 
     const newExercise: Exercise = {
       id: generateId('ex-custom'),
@@ -380,6 +503,8 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       baseMovement: input.baseMovement?.trim() || undefined,
       formTip:
         input.formTip.trim() || 'Focus on controlled tempo and full range of motion.',
+      steps: cleanSteps && cleanSteps.length > 0 ? cleanSteps : undefined,
+      commonMistake: cleanMistake || undefined,
       primaryMuscles,
       secondaryMuscles:
         secondaryMuscles && secondaryMuscles.length > 0
@@ -395,14 +520,96 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return newExercise;
   }, []);
 
+  const updateCustomExercise = useCallback(
+    (id: string, input: AddCustomExerciseInput) => {
+      const primaryMuscles =
+        input.primaryMuscles && input.primaryMuscles.length > 0
+          ? [...input.primaryMuscles]
+          : [...(DEFAULT_MUSCLES_BY_GROUP[input.muscleGroup] ?? ['chest'])];
+      const secondaryMuscles = input.secondaryMuscles
+        ? input.secondaryMuscles.filter((m) => !primaryMuscles.includes(m))
+        : undefined;
+      const trimmedGif = input.formGifUrl?.trim();
+      const cleanSteps = input.steps
+        ?.map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      const cleanMistake = input.commonMistake?.trim();
+
+      setState((prev) => ({
+        ...prev,
+        exercises: prev.exercises.map((ex) =>
+          ex.id === id && ex.isCustom
+            ? {
+                ...ex,
+                name: input.name.trim(),
+                muscleGroup: input.muscleGroup,
+                equipment: input.equipment,
+                trainingStyle: input.trainingStyle || inferTrainingStyle(input),
+                difficulty: input.difficulty || 'Intermediate',
+                baseMovement: input.baseMovement?.trim() || undefined,
+                formTip:
+                  input.formTip.trim() ||
+                  'Focus on controlled tempo and full range of motion.',
+                steps: cleanSteps && cleanSteps.length > 0 ? cleanSteps : undefined,
+                commonMistake: cleanMistake || undefined,
+                primaryMuscles,
+                secondaryMuscles:
+                  secondaryMuscles && secondaryMuscles.length > 0
+                    ? secondaryMuscles
+                    : undefined,
+                formGifUrl: trimmedGif || undefined,
+                isCustom: true,
+              }
+            : ex
+        ),
+      }));
+    },
+    []
+  );
+
   const deleteCustomExercise = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
       exercises: prev.exercises.filter((ex) => !(ex.id === id && ex.isCustom)),
+      favoriteExerciseIds: prev.favoriteExerciseIds.filter((favId) => favId !== id),
       plans: prev.plans.map((plan) => ({
         ...plan,
         exercises: plan.exercises.filter((pe) => pe.exerciseId !== id),
       })),
+    }));
+  }, []);
+
+  const toggleFavoriteExercise = useCallback((exerciseId: string) => {
+    setState((prev) => {
+      const exists = prev.favoriteExerciseIds.includes(exerciseId);
+      const favoriteExerciseIds = exists
+        ? prev.favoriteExerciseIds.filter((id) => id !== exerciseId)
+        : [exerciseId, ...prev.favoriteExerciseIds];
+      return { ...prev, favoriteExerciseIds };
+    });
+  }, []);
+
+  const addExerciseToPlan = useCallback((planId: string, exerciseId: string) => {
+    setState((prev) => ({
+      ...prev,
+      plans: prev.plans.map((plan) =>
+        plan.id === planId
+          ? {
+              ...plan,
+              exercises: [
+                ...plan.exercises,
+                {
+                  id: generateId('pe'),
+                  exerciseId,
+                  sets: 3,
+                  reps: '10',
+                  restSeconds: prev.settings.defaultRestSeconds,
+                },
+              ],
+              updatedAt: new Date().toISOString(),
+            }
+          : plan
+      ),
     }));
   }, []);
 
@@ -640,6 +847,114 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const programs = useMemo(
+    () => [...state.customPrograms, ...CURATED_PROGRAMS],
+    [state.customPrograms]
+  );
+
+  const getProgramById = useCallback(
+    (id: string) => programs.find((p) => p.id === id),
+    [programs]
+  );
+
+  const saveGeneratedPlans = useCallback((inputs: CreatePlanInput[]): WorkoutPlan[] => {
+    const now = new Date().toISOString();
+    const created: WorkoutPlan[] = inputs.map((input) => ({
+      id: generateId('plan'),
+      name: input.name.trim(),
+      description: input.description?.trim() || undefined,
+      scheduledDays: [...input.scheduledDays],
+      exercises: input.exercises.map((pe) => ({
+        ...pe,
+        id: pe.id || generateId('pe'),
+        sets: Math.max(1, Math.min(20, Math.round(pe.sets) || 1)),
+        reps: pe.reps.trim() || '10',
+        restSeconds: Math.max(0, Math.round(pe.restSeconds) || 0),
+        setStyle: pe.setStyle && pe.setStyle !== 'standard' ? pe.setStyle : undefined,
+        workSeconds:
+          pe.setStyle === 'timed'
+            ? Math.max(5, Math.min(600, Math.round(pe.workSeconds ?? 40)))
+            : undefined,
+      })),
+      createdAt: now,
+      updatedAt: now,
+    }));
+    setState((prev) => ({
+      ...prev,
+      plans: [...created, ...prev.plans],
+    }));
+    return created;
+  }, []);
+
+  const startProgram = useCallback((programId: string) => {
+    setState((prev) => ({
+      ...prev,
+      activeProgram: {
+        programId,
+        startedAt: new Date().toISOString(),
+        completedDays: {},
+      },
+    }));
+  }, []);
+
+  const completeProgramDay = useCallback((dayNumber: number, logId?: string) => {
+    setState((prev) => {
+      if (!prev.activeProgram) return prev;
+      return {
+        ...prev,
+        activeProgram: {
+          ...prev.activeProgram,
+          completedDays: {
+            ...prev.activeProgram.completedDays,
+            [dayNumber]: {
+              completedAt: new Date().toISOString(),
+              logId,
+            },
+          },
+        },
+      };
+    });
+  }, []);
+
+  const leaveProgram = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      activeProgram: null,
+    }));
+  }, []);
+
+  const saveCustomProgram = useCallback(
+    (program: WorkoutProgram, autoStart = false): WorkoutProgram => {
+      const saved: WorkoutProgram = {
+        ...program,
+        isCustom: true,
+        durationDays: 30,
+      };
+      setState((prev) => ({
+        ...prev,
+        customPrograms: [saved, ...prev.customPrograms],
+        activeProgram: autoStart
+          ? {
+              programId: saved.id,
+              startedAt: new Date().toISOString(),
+              completedDays: {},
+            }
+          : prev.activeProgram,
+      }));
+      return saved;
+    },
+    []
+  );
+
+  const deleteCustomProgram = useCallback((programId: string) => {
+    setState((prev) => ({
+      ...prev,
+      customPrograms: prev.customPrograms.filter((p) => p.id !== programId),
+      activeProgram:
+        prev.activeProgram?.programId === programId ? null : prev.activeProgram,
+    }));
+  }, []);
+
   const exportData = useCallback((): string => {
     return JSON.stringify(
       {
@@ -696,13 +1011,27 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savedMeals: state.savedMeals,
       calorieLogs: state.calorieLogs,
       stepEntries: state.stepEntries,
+      favoriteExerciseIds: state.favoriteExerciseIds,
+      programs,
+      customPrograms: state.customPrograms,
+      activeProgram: state.activeProgram,
       getExerciseById,
+      getProgramById,
       createPlan,
+      saveGeneratedPlans,
       updatePlan,
       deletePlan,
       duplicatePlan,
+      addExerciseToPlan,
+      startProgram,
+      completeProgramDay,
+      leaveProgram,
+      saveCustomProgram,
+      deleteCustomProgram,
       addCustomExercise,
+      updateCustomExercise,
       deleteCustomExercise,
+      toggleFavoriteExercise,
       saveWorkoutLog,
       deleteWorkoutLog,
       updateSettings,
@@ -724,13 +1053,24 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }),
     [
       state,
+      programs,
       getExerciseById,
+      getProgramById,
       createPlan,
+      saveGeneratedPlans,
       updatePlan,
       deletePlan,
       duplicatePlan,
+      addExerciseToPlan,
+      startProgram,
+      completeProgramDay,
+      leaveProgram,
+      saveCustomProgram,
+      deleteCustomProgram,
       addCustomExercise,
+      updateCustomExercise,
       deleteCustomExercise,
+      toggleFavoriteExercise,
       saveWorkoutLog,
       deleteWorkoutLog,
       updateSettings,

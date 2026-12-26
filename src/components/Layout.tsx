@@ -1,10 +1,10 @@
 import React from 'react';
-import { ClipboardList, Dumbbell, History, Scale, Settings } from 'lucide-react';
+import { ClipboardList, Dumbbell, History, Home, Scale } from 'lucide-react';
 
-export type NavTab = 'plans' | 'exercises' | 'body' | 'history' | 'settings';
+export type NavTab = 'home' | 'plans' | 'exercises' | 'body' | 'history';
 
 interface LayoutProps {
-  activeTab: NavTab;
+  activeTab: NavTab | null;
   onSelectTab: (tab: NavTab) => void;
   title?: string;
   subtitle?: string;
@@ -14,11 +14,11 @@ interface LayoutProps {
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'home', label: 'Home', icon: Home },
   { id: 'plans', label: 'Plans', icon: ClipboardList },
   { id: 'exercises', label: 'Exercises', icon: Dumbbell },
   { id: 'body', label: 'Body', icon: Scale },
   { id: 'history', label: 'History', icon: History },
-  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export const Layout: React.FC<LayoutProps> = ({

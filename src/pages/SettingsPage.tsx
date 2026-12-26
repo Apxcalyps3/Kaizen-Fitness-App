@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bell,
   Download,
+  Mic,
   Moon,
   RotateCcw,
   Sun,
@@ -10,9 +12,15 @@ import {
 } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
 import { REST_PRESETS } from '../types/workout';
+import {
+  type NotificationPermissionState,
+  getNotificationPermissionStatus,
+  requestNotificationPermission,
+  sendTestNotification,
+} from '../utils/notifications';
 
 export const SettingsPage: React.FC = () => {
-  const { settings, updateSettings, exportData, importData, resetData } =
+  const { plans, settings, updateSettings, exportData, importData, resetData } =
     useFitnessStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
@@ -20,6 +28,42 @@ export const SettingsPage: React.FC = () => {
     text: string;
   } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [notifPermission, setNotifPermission] =
+    useState<NotificationPermissionState>('web_only');
+
+  useEffect(() => {
+    void getNotificationPermissionStatus().then(setNotifPermission);
+  }, []);
+
+  const scheduledPlansCount = plans.filter(
+    (p) => p.scheduledDays.length > 0
+  ).length;
+
+  const handleToggleReminderSetting = async (
+    key:
+      | 'workoutRemindersEnabled'
+      | 'restTimerNotificationEnabled'
+      | 'dailyCheckInEnabled'
+  ) => {
+    const nextValue = !settings[key];
+    updateSettings({ [key]: nextValue });
+    if (nextValue && notifPermission !== 'granted' && notifPermission !== 'web_only') {
+      const updated = await requestNotificationPermission();
+      setNotifPermission(updated);
+    }
+  };
+
+  const handleSendTestNotification = async () => {
+    const result = await sendTestNotification();
+    if (result.mode === 'native') {
+      const updated = await getNotificationPermissionStatus();
+      setNotifPermission(updated);
+    }
+    setStatusMessage({
+      type: result.ok ? 'success' : 'error',
+      text: result.message,
+    });
+  };
 
   const handleExport = () => {
     const json = exportData();
@@ -90,8 +134,8 @@ export const SettingsPage: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
             {([
-              { id: 'light', label: 'Light', icon: Sun },
               { id: 'dark', label: 'Dark', icon: Moon },
+              { id: 'light', label: 'Light', icon: Sun },
             ] as const).map(({ id, label, icon: Icon }) => {
               const active = settings.theme === id;
               return (
@@ -238,6 +282,230 @@ export const SettingsPage: React.FC = () => {
             />
           </div>
         </button>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.voiceEnabled}
+          onClick={() => updateSettings({ voiceEnabled: !settings.voiceEnabled })}
+          className="w-full p-4 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 text-left">
+            <Mic className="h-5 w-5 text-emerald-800 dark:text-emerald-400 shrink-0" />
+            <div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Voice Coach
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Spoken exercise cues, rep counts & countdowns
+              </div>
+            </div>
+          </div>
+          <div
+            className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+              settings.voiceEnabled
+                ? 'bg-emerald-800 dark:bg-emerald-600'
+                : 'bg-slate-300 dark:bg-slate-700'
+            }`}
+          >
+            <div
+              className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                settings.voiceEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </div>
+        </button>
+      </div>
+
+      {/* Notifications & Reminders */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3.5 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Bell className="h-4.5 w-4.5 text-emerald-800 dark:text-emerald-400 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                Notifications & Reminders
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                100% offline local alerts on Android
+              </div>
+            </div>
+          </div>
+          <span
+            className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+              notifPermission === 'granted'
+                ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-300'
+                : notifPermission === 'denied'
+                  ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300'
+                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {notifPermission === 'granted'
+              ? 'Granted'
+              : notifPermission === 'denied'
+                ? 'Off'
+                : notifPermission === 'prompt'
+                  ? 'Prompt'
+                  : 'Web Mode'}
+          </span>
+        </div>
+
+        {/* Workout Reminders */}
+        <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.workoutRemindersEnabled}
+            onClick={() => handleToggleReminderSetting('workoutRemindersEnabled')}
+            className="w-full flex items-center justify-between gap-3"
+          >
+            <div className="text-left">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Workout Reminders
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {scheduledPlansCount} scheduled plan
+                {scheduledPlansCount === 1 ? '' : 's'}
+              </div>
+            </div>
+            <div
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                settings.workoutRemindersEnabled
+                  ? 'bg-emerald-800 dark:bg-emerald-600'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <div
+                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                  settings.workoutRemindersEnabled
+                    ? 'translate-x-5'
+                    : 'translate-x-0'
+                }`}
+              />
+            </div>
+          </button>
+
+          {settings.workoutRemindersEnabled && (
+            <div className="flex items-center justify-between gap-3 pl-0.5">
+              <label
+                htmlFor="workout-reminder-time"
+                className="text-xs font-medium text-slate-600 dark:text-slate-300"
+              >
+                Reminder Time
+              </label>
+              <input
+                id="workout-reminder-time"
+                type="time"
+                value={settings.workoutReminderTime}
+                onChange={(e) =>
+                  updateSettings({ workoutReminderTime: e.target.value })
+                }
+                className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Background Rest Timer Alert */}
+        <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.restTimerNotificationEnabled}
+            onClick={() =>
+              handleToggleReminderSetting('restTimerNotificationEnabled')
+            }
+            className="w-full flex items-center justify-between gap-3"
+          >
+            <div className="text-left">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Background Rest Timer Alert
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Notify if the app is minimized during rest
+              </div>
+            </div>
+            <div
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                settings.restTimerNotificationEnabled
+                  ? 'bg-emerald-800 dark:bg-emerald-600'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <div
+                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                  settings.restTimerNotificationEnabled
+                    ? 'translate-x-5'
+                    : 'translate-x-0'
+                }`}
+              />
+            </div>
+          </button>
+        </div>
+
+        {/* Daily Check-In Reminder */}
+        <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.dailyCheckInEnabled}
+            onClick={() => handleToggleReminderSetting('dailyCheckInEnabled')}
+            className="w-full flex items-center justify-between gap-3"
+          >
+            <div className="text-left">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Daily Check-In Reminder
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Prompt to log weight, steps & meals
+              </div>
+            </div>
+            <div
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                settings.dailyCheckInEnabled
+                  ? 'bg-emerald-800 dark:bg-emerald-600'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <div
+                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                  settings.dailyCheckInEnabled
+                    ? 'translate-x-5'
+                    : 'translate-x-0'
+                }`}
+              />
+            </div>
+          </button>
+
+          {settings.dailyCheckInEnabled && (
+            <div className="flex items-center justify-between gap-3 pl-0.5">
+              <label
+                htmlFor="daily-checkin-time"
+                className="text-xs font-medium text-slate-600 dark:text-slate-300"
+              >
+                Check-In Time
+              </label>
+              <input
+                id="daily-checkin-time"
+                type="time"
+                value={settings.dailyCheckInTime}
+                onChange={(e) =>
+                  updateSettings({ dailyCheckInTime: e.target.value })
+                }
+                className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+              />
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleSendTestNotification}
+          className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-xs font-bold text-emerald-900 dark:text-emerald-300 min-h-[42px] transition-colors"
+        >
+          <Bell className="h-3.5 w-3.5" />
+          Send Test
+        </button>
       </div>
 
       {/* Backup & Restore */}
@@ -321,7 +589,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       <p className="text-center text-[11px] text-slate-400 dark:text-slate-500 pt-1">
-        Kaizen v1.2.0 · 100% Offline-First
+        Kaizen v1.3.0 · 100% Offline-First
       </p>
     </div>
   );

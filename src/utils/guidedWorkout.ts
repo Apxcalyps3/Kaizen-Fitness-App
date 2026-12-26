@@ -1,4 +1,9 @@
-import type { CompletedSet, TargetMuscle } from '../types/workout';
+import type {
+  CompletedSet,
+  ExerciseGroupType,
+  SetStyle,
+  TargetMuscle,
+} from '../types/workout';
 
 export interface ActiveExerciseState {
   exerciseId: string;
@@ -10,6 +15,12 @@ export interface ActiveExerciseState {
   restSeconds: number;
   targetReps: string;
   sets: CompletedSet[];
+  groupId?: string;
+  groupType?: ExerciseGroupType;
+  groupLabel?: string;
+  subLabel?: string;
+  setStyle?: SetStyle;
+  workSeconds?: number;
 }
 
 export interface ParsedSetTarget {

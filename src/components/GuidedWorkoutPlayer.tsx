@@ -11,6 +11,7 @@ import {
   Square,
   Timer,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { ExerciseFormGif } from './ExerciseFormGif';
@@ -31,6 +32,17 @@ import {
   getPrevStageIndex,
   getUpNextWorkStage,
 } from '../utils/guidedWorkout';
+import {
+  cancelRestCompleteNotification,
+  scheduleRestCompleteNotification,
+} from '../utils/notifications';
+import {
+  formatGetReadyCue,
+  formatRestStartCue,
+  formatWorkStartCue,
+  speakCue,
+  stopSpeaking,
+} from '../utils/voiceCoach';
 
 interface WakeLockSentinelLike {
   released?: boolean;
@@ -43,6 +55,9 @@ interface GuidedWorkoutPlayerProps {
   weightUnit: WeightUnit;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
+  voiceEnabled: boolean;
+  onToggleVoice: () => void;
+  restNotificationEnabled: boolean;
   onMarkSetCompleted: (entryIdx: number, setIdx: number, completed: boolean) => void;
   onFinish: () => void;
 }
@@ -55,6 +70,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   weightUnit,
   soundEnabled,
   hapticsEnabled,
+  voiceEnabled,
+  onToggleVoice,
+  restNotificationEnabled,
   onMarkSetCompleted,
   onFinish,
 }) => {
@@ -78,9 +96,19 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   // Refs to guard against duplicate cues/advances under StrictMode or rapid updates
   const lastCueKeyRef = useRef<string | null>(null);
   const lastReadyCueRef = useRef<number | null>(null);
+  const lastVoiceStartKeyRef = useRef<string | null>(null);
+  const lastHalfwayKeyRef = useRef<string | null>(null);
   const advancedStageKeyRef = useRef<string | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const prevStageIdentityRef = useRef<string | null>(null);
+
+  // Stop speech & cancel background rest alert cleanly on unmount
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      void cancelRestCompleteNotification();
+    };
+  }, []);
 
   // Clamp index cleanly if sets are added/removed in Checklist mode
   const safeStageIndex =
@@ -109,6 +137,8 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
 
     advancedStageKeyRef.current = null;
     lastCueKeyRef.current = null;
+    lastVoiceStartKeyRef.current = null;
+    lastHalfwayKeyRef.current = null;
     setCurrentRep(0);
     setShowFormInfo(false);
 
@@ -185,6 +215,8 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       }
       const nextIdx = getNextStageIndex(stages, safeStageIndex);
       if (nextIdx === null) {
+        stopSpeaking();
+        void cancelRestCompleteNotification();
         setIsPlaying(false);
         setReadyCountdown(null);
         onFinish();
@@ -213,12 +245,72 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       lastReadyCueRef.current = readyCountdown;
       if (soundEnabled) playCountdownTick(false);
       if (hapticsEnabled) triggerHaptic('light');
+      if (readyCountdown === 3 && currentStage) {
+        const targetName =
+          currentStage.type === 'work'
+            ? currentStage.exerciseName
+            : upNextStage?.exerciseName ?? 'Rest';
+        speakCue(formatGetReadyCue(targetName), voiceEnabled);
+      } else {
+        speakCue(String(readyCountdown), voiceEnabled);
+      }
     }
     const timer = window.setTimeout(() => {
       setReadyCountdown((prev) => (prev === null ? null : prev - 1));
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [readyCountdown, soundEnabled, hapticsEnabled]);
+  }, [
+    currentStage,
+    hapticsEnabled,
+    readyCountdown,
+    soundEnabled,
+    upNextStage?.exerciseName,
+    voiceEnabled,
+  ]);
+
+  // Speak stage-start cues and sync background rest notifications while playing
+  useEffect(() => {
+    if (!currentStage || !isPlaying || readyCountdown !== null) {
+      void cancelRestCompleteNotification();
+      return;
+    }
+
+    const startKey = `${safeStageIndex}-${currentStage.type}-${currentStage.exerciseId}-${currentStage.setNumber}`;
+    if (lastVoiceStartKeyRef.current !== startKey) {
+      lastVoiceStartKeyRef.current = startKey;
+      if (currentStage.type === 'work') {
+        void cancelRestCompleteNotification();
+        const targetLabel =
+          currentStage.target.mode === 'timed'
+            ? `${currentStage.target.durationSeconds ?? 30} seconds`
+            : currentStage.target.raw.toUpperCase() === 'AMRAP'
+              ? 'AMRAP'
+              : `${currentStage.target.raw} reps`;
+        speakCue(
+          formatWorkStartCue(currentStage.exerciseName, targetLabel),
+          voiceEnabled
+        );
+      } else {
+        const dur = stageRemaining ?? currentStage.restSeconds ?? 60;
+        speakCue(
+          formatRestStartCue(dur, upNextStage?.exerciseName),
+          voiceEnabled
+        );
+        if (restNotificationEnabled && dur > 0) {
+          void scheduleRestCompleteNotification(dur, upNextStage?.exerciseName);
+        }
+      }
+    }
+  }, [
+    currentStage,
+    isPlaying,
+    readyCountdown,
+    restNotificationEnabled,
+    safeStageIndex,
+    stageRemaining,
+    upNextStage?.exerciseName,
+    voiceEnabled,
+  ]);
 
   // Countdown timer for timed work sets & rest stages
   useEffect(() => {
@@ -230,10 +322,30 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     if (stageRemaining <= 0) {
       if (advancedStageKeyRef.current === stageKey) return;
       advancedStageKeyRef.current = stageKey;
+      if (currentStage.type === 'rest') {
+        void cancelRestCompleteNotification();
+        speakCue('Go', voiceEnabled);
+      } else {
+        const hasNext = getNextStageIndex(stages, safeStageIndex) !== null;
+        speakCue(hasNext ? 'Rest' : 'Done', voiceEnabled);
+      }
       if (soundEnabled) playTimerBeep();
       if (hapticsEnabled) triggerHaptic('success');
       advanceToNext(currentStage.type === 'work');
       return;
+    }
+
+    if (
+      currentStage.type === 'work' &&
+      stageTotalSeconds !== null &&
+      stageTotalSeconds >= 20 &&
+      stageRemaining === Math.floor(stageTotalSeconds / 2)
+    ) {
+      const halfKey = `${stageKey}:half`;
+      if (lastHalfwayKeyRef.current !== halfKey) {
+        lastHalfwayKeyRef.current = halfKey;
+        speakCue('Halfway', voiceEnabled);
+      }
     }
 
     if (stageRemaining <= 3) {
@@ -242,6 +354,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
         lastCueKeyRef.current = cueKey;
         if (soundEnabled) playCountdownTick(false);
         if (hapticsEnabled) triggerHaptic('light');
+        speakCue(String(stageRemaining), voiceEnabled);
       }
     }
 
@@ -258,6 +371,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     safeStageIndex,
     soundEnabled,
     stageRemaining,
+    stageTotalSeconds,
+    stages,
+    voiceEnabled,
   ]);
 
   // Auto-Pace rep counter for rep-based work sets
@@ -275,17 +391,16 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     const interval = window.setInterval(() => {
       setCurrentRep((prev) => {
         const next = prev + 1;
-        if (targetReps && next >= targetReps) {
-          return targetReps;
-        }
-        return next;
+        const clamped = targetReps && next >= targetReps ? targetReps : next;
+        speakCue(String(clamped), voiceEnabled);
+        return clamped;
       });
       if (soundEnabled) playRepTick();
       if (hapticsEnabled) triggerHaptic('light');
     }, paceSeconds * 1000);
 
     return () => window.clearInterval(interval);
-  }, [currentStage, hapticsEnabled, isAutoPacing, paceSeconds, soundEnabled]);
+  }, [currentStage, hapticsEnabled, isAutoPacing, paceSeconds, soundEnabled, voiceEnabled]);
 
   // Auto-advance when Auto-Pace reaches targetReps
   useEffect(() => {
@@ -317,10 +432,14 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   const handlePlayPause = () => {
     if (readyCountdown !== null) {
       setReadyCountdown(null);
+      stopSpeaking();
+      void cancelRestCompleteNotification();
       return;
     }
     if (isPlaying) {
       setIsPlaying(false);
+      stopSpeaking();
+      void cancelRestCompleteNotification();
       return;
     }
     if (!hasStarted) {
@@ -328,21 +447,32 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       return;
     }
     setIsPlaying(true);
+    if (currentStage?.type === 'rest' && restNotificationEnabled && (stageRemaining ?? 0) > 0) {
+      void scheduleRestCompleteNotification(
+        stageRemaining ?? 0,
+        upNextStage?.exerciseName
+      );
+    }
   };
 
   const handleSkipReady = () => {
+    stopSpeaking();
     setReadyCountdown(null);
     setHasStarted(true);
     setIsPlaying(true);
   };
 
   const handlePrev = () => {
+    stopSpeaking();
+    void cancelRestCompleteNotification();
     setReadyCountdown(null);
     setCurrentStageIndex((prev) => getPrevStageIndex(stages, prev));
   };
 
   const handleCompleteOrNext = () => {
     if (!currentStage) return;
+    stopSpeaking();
+    void cancelRestCompleteNotification();
     setReadyCountdown(null);
     if (currentStage.type === 'work') {
       if (hapticsEnabled) triggerHaptic('light');
@@ -354,14 +484,19 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
 
   const handleManualDone = () => {
     if (!currentStage) return;
+    stopSpeaking();
     if (soundEnabled) playTimerBeep();
     if (hapticsEnabled) triggerHaptic('success');
     advanceToNext(true);
   };
 
   const handleAddRest = (delta: number) => {
+    const nextRemaining = (stageRemaining ?? 0) + delta;
     setStageTotalSeconds((prev) => (prev ?? 0) + delta);
-    setStageRemaining((prev) => (prev ?? 0) + delta);
+    setStageRemaining(nextRemaining);
+    if (isPlaying && restNotificationEnabled && nextRemaining > 0) {
+      void scheduleRestCompleteNotification(nextRemaining, upNextStage?.exerciseName);
+    }
   };
 
   if (!currentStage || stages.length === 0) {
@@ -404,7 +539,28 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (voiceEnabled) stopSpeaking();
+                onToggleVoice();
+              }}
+              aria-label={voiceEnabled ? 'Mute Voice Coach' : 'Enable Voice Coach'}
+              aria-pressed={voiceEnabled}
+              title={voiceEnabled ? 'Voice Coach On' : 'Voice Coach Off'}
+              className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-colors ${
+                voiceEnabled
+                  ? 'bg-emerald-800 dark:bg-emerald-600 border-emerald-800 dark:border-emerald-500 text-white'
+                  : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {voiceEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+            </button>
             <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-semibold text-emerald-900 dark:text-emerald-300 tabular-nums">
               Stage {safeStageIndex + 1} / {stages.length}
             </span>

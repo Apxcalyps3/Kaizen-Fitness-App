@@ -17,21 +17,40 @@ describe('useFitnessStore', () => {
     window.localStorage.clear();
   });
 
-  it('seeds 97 curated exercises with difficulty, training styles, muscles & form GIFs and 3 starter plans', () => {
+  it('seeds 126 curated exercises with guides, difficulty, training styles, muscles & form GIFs and 4 starter plans', () => {
     const { result } = renderHook(() => useFitnessStore(), { wrapper });
-    expect(result.current.exercises.length).toBe(97);
-    expect(result.current.plans.length).toBe(3);
+    expect(result.current.exercises.length).toBe(126);
+    expect(result.current.plans.length).toBe(4);
     expect(result.current.settings.weightUnit).toBe('kg');
-    expect(result.current.settings.theme).toBe('light');
+    expect(result.current.settings.theme).toBe('dark');
+    expect(result.current.favoriteExerciseIds).toEqual([]);
 
     for (const ex of result.current.exercises) {
       expect(ex.primaryMuscles.length).toBeGreaterThan(0);
       expect(ex.formGifUrl).toBe(`/exercises/${ex.id}.gif`);
+      expect(ex.steps?.length).toBeGreaterThanOrEqual(3);
+      expect(Boolean(ex.commonMistake?.trim())).toBe(true);
       expect(['Strength', 'Calisthenics', 'Plyometrics', 'Cardio']).toContain(
         ex.trainingStyle
       );
       expect(['Beginner', 'Intermediate', 'Advanced']).toContain(ex.difficulty);
     }
+
+    expect(result.current.getExerciseById('ex-kb-snatch')?.difficulty).toBe(
+      'Advanced'
+    );
+    expect(result.current.getExerciseById('ex-barbell-hip-thrust')?.muscleGroup).toBe(
+      'Legs'
+    );
+    expect(result.current.getExerciseById('ex-pallof-press')?.muscleGroup).toBe(
+      'Core'
+    );
+    expect(result.current.getExerciseById('ex-battle-ropes')?.muscleGroup).toBe(
+      'Cardio'
+    );
+    expect(
+      result.current.plans.some((p) => p.name === 'Push/Pull Superset Express')
+    ).toBe(true);
 
     expect(
       result.current.exercises.some((ex) => ex.difficulty === 'Beginner')
@@ -212,6 +231,13 @@ describe('useFitnessStore', () => {
     expect(legacyCustom?.primaryMuscles).toEqual(['lats', 'upper_back']);
 
     // Newly added Advanced & variation starters should be appended
+    expect(result.current.getExerciseById('ex-kb-snatch')?.trainingStyle).toBe(
+      'Plyometrics'
+    );
+    expect(bench?.steps?.length).toBeGreaterThanOrEqual(3);
+    expect(Boolean(bench?.commonMistake?.trim())).toBe(true);
+    expect(result.current.settings.theme).toBe('dark');
+    expect(result.current.favoriteExerciseIds).toEqual([]);
     expect(result.current.getExerciseById('ex-box-jumps')?.trainingStyle).toBe(
       'Plyometrics'
     );
@@ -405,6 +431,184 @@ describe('useFitnessStore', () => {
     expect(result.current.savedMeals.some((m) => m.id === mealId)).toBe(false);
   });
 
+  it('persists supersets, circuits, set styles, drop sets, and backward-compatible logs', () => {
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+
+    let planId = '';
+    act(() => {
+      const plan = result.current.createPlan({
+        name: 'Advanced Structure Test',
+        scheduledDays: ['Fri'],
+        exercises: [
+          {
+            id: 'pe-s1',
+            exerciseId: 'ex-incline-barbell-bench',
+            sets: 3,
+            reps: '8',
+            weight: 60,
+            restSeconds: 90,
+            groupId: 'grp-1',
+            groupType: 'superset',
+          },
+          {
+            id: 'pe-s2',
+            exerciseId: 'ex-seated-cable-row',
+            sets: 3,
+            reps: '10',
+            weight: 50,
+            restSeconds: 90,
+            groupId: 'grp-1',
+            groupType: 'superset',
+          },
+          {
+            id: 'pe-s3',
+            exerciseId: 'ex-lateral-raise',
+            sets: 3,
+            reps: '12',
+            weight: 10,
+            restSeconds: 60,
+            setStyle: 'dropset',
+          },
+          {
+            id: 'pe-s4',
+            exerciseId: 'ex-cable-bicep-curl',
+            sets: 3,
+            reps: '12, 10, 8',
+            restSeconds: 60,
+            setStyle: 'pyramid',
+          },
+          {
+            id: 'pe-s5',
+            exerciseId: 'ex-wall-sit',
+            sets: 2,
+            reps: '40s',
+            restSeconds: 45,
+            setStyle: 'timed',
+            workSeconds: 40,
+          },
+          {
+            id: 'pe-s6',
+            exerciseId: 'ex-push-ups',
+            sets: 1,
+            reps: 'AMRAP',
+            restSeconds: 60,
+            setStyle: 'amrap',
+          },
+        ],
+      });
+      planId = plan.id;
+    });
+
+    const saved = result.current.plans.find((p) => p.id === planId);
+    expect(saved?.exercises[0].groupId).toBe('grp-1');
+    expect(saved?.exercises[2].setStyle).toBe('dropset');
+    expect(saved?.exercises[3].setStyle).toBe('pyramid');
+    expect(saved?.exercises[4].setStyle).toBe('timed');
+    expect(saved?.exercises[4].workSeconds).toBe(40);
+    expect(saved?.exercises[5].setStyle).toBe('amrap');
+
+    // Duplicating remaps groupId so copies are independent
+    let copyId = '';
+    act(() => {
+      const copy = result.current.duplicatePlan(planId);
+      copyId = copy?.id ?? '';
+    });
+    const copy = result.current.plans.find((p) => p.id === copyId);
+    expect(copy?.exercises[0].groupId).toBeTruthy();
+    expect(copy?.exercises[0].groupId).not.toBe('grp-1');
+    expect(copy?.exercises[0].groupId).toBe(copy?.exercises[1].groupId);
+
+    // Log with groupLabel & isDropSet persists cleanly
+    act(() => {
+      result.current.saveWorkoutLog({
+        planId,
+        planName: 'Advanced Structure Test',
+        startedAt: '2026-12-27T01:00:00.000Z',
+        completedAt: '2026-12-27T01:40:00.000Z',
+        durationSeconds: 2400,
+        entries: [
+          {
+            exerciseId: 'ex-incline-barbell-bench',
+            exerciseName: 'Incline Barbell Bench Press',
+            groupLabel: 'Superset A',
+            sets: [{ setNumber: 1, reps: '8', weight: 60, completed: true }],
+          },
+          {
+            exerciseId: 'ex-lateral-raise',
+            exerciseName: 'Dumbbell Lateral Raise',
+            setStyle: 'dropset',
+            sets: [
+              { setNumber: 1, reps: '12', weight: 10, completed: true },
+              { setNumber: 2, reps: '12', weight: 7.5, completed: true, isDropSet: true },
+            ],
+          },
+        ],
+      });
+    });
+
+    expect(result.current.logs[0].entries[0].groupLabel).toBe('Superset A');
+    expect(result.current.logs[0].entries[1].setStyle).toBe('dropset');
+    expect(result.current.logs[0].entries[1].sets[1].isDropSet).toBe(true);
+  });
+
+  it('supports favorites, updating custom exercises, and quick addExerciseToPlan', () => {
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+    const planId = result.current.plans[0].id;
+    const initialPlanCount = result.current.plans[0].exercises.length;
+
+    let customId = '';
+    act(() => {
+      const ex = result.current.addCustomExercise({
+        name: 'Ring Push-Up',
+        muscleGroup: 'Chest',
+        equipment: 'Bodyweight',
+        trainingStyle: 'Calisthenics',
+        difficulty: 'Intermediate',
+        formTip: 'Turn rings out at the top.',
+        steps: ['Set rings low', 'Lower chest between rings', 'Press to lockout'],
+        commonMistake: 'Flaring elbows wide.',
+      });
+      customId = ex.id;
+      result.current.toggleFavoriteExercise(customId);
+      result.current.toggleFavoriteExercise('ex-bench-press');
+      result.current.addExerciseToPlan(planId, customId);
+    });
+
+    expect(result.current.favoriteExerciseIds).toEqual([
+      'ex-bench-press',
+      customId,
+    ]);
+    expect(result.current.plans[0].exercises).toHaveLength(initialPlanCount + 1);
+    expect(
+      result.current.plans[0].exercises[initialPlanCount].exerciseId
+    ).toBe(customId);
+
+    act(() => {
+      result.current.updateCustomExercise(customId, {
+        name: 'Weighted Ring Push-Up',
+        muscleGroup: 'Chest',
+        equipment: 'Bodyweight',
+        trainingStyle: 'Calisthenics',
+        difficulty: 'Advanced',
+        formTip: 'Add vest or plate.',
+        steps: ['Wear vest', 'Lower slowly', 'Press explosively'],
+        commonMistake: 'Losing hollow body position.',
+      });
+    });
+
+    const edited = result.current.getExerciseById(customId);
+    expect(edited?.name).toBe('Weighted Ring Push-Up');
+    expect(edited?.difficulty).toBe('Advanced');
+    expect(edited?.steps).toHaveLength(3);
+    expect(edited?.commonMistake).toBe('Losing hollow body position.');
+
+    act(() => {
+      result.current.toggleFavoriteExercise('ex-bench-press');
+      result.current.deleteCustomExercise(customId);
+    });
+    expect(result.current.favoriteExerciseIds).toEqual([]);
+  });
+
   it('saves a completed workout to history and persists across remounts', () => {
     const { result, unmount } = renderHook(() => useFitnessStore(), { wrapper });
 
@@ -426,7 +630,7 @@ describe('useFitnessStore', () => {
           },
         ],
       });
-      result.current.updateSettings({ weightUnit: 'lbs', theme: 'dark' });
+      result.current.updateSettings({ weightUnit: 'lbs', theme: 'light' });
     });
 
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeTruthy();
@@ -436,7 +640,7 @@ describe('useFitnessStore', () => {
     expect(remounted.result.current.logs).toHaveLength(1);
     expect(remounted.result.current.logs[0].planName).toBe('Upper Body Strength');
     expect(remounted.result.current.settings.weightUnit).toBe('lbs');
-    expect(remounted.result.current.settings.theme).toBe('dark');
+    expect(remounted.result.current.settings.theme).toBe('light');
   });
 
   it('exports and imports JSON backup cleanly and rejects invalid JSON', () => {
@@ -525,5 +729,149 @@ describe('nutrition utilities', () => {
       goal: 'bulk',
     });
     expect(bulk.calories).toBe(maintain.tdee + 300);
+  });
+
+  it('supports 30-day program enrollment, day completion, custom programs, and batch plan generation', () => {
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+
+    expect(result.current.programs.length).toBe(4);
+    expect(result.current.activeProgram).toBeNull();
+    expect(result.current.customPrograms).toEqual([]);
+
+    const curatedId = result.current.programs[0].id;
+    act(() => {
+      result.current.startProgram(curatedId);
+    });
+    expect(result.current.activeProgram?.programId).toBe(curatedId);
+
+    act(() => {
+      result.current.completeProgramDay(1, 'log-day-1');
+    });
+    expect(result.current.activeProgram?.completedDays[1]?.logId).toBe('log-day-1');
+
+    act(() => {
+      result.current.leaveProgram();
+    });
+    expect(result.current.activeProgram).toBeNull();
+
+    const initialPlanCount = result.current.plans.length;
+    act(() => {
+      result.current.saveGeneratedPlans([
+        {
+          name: 'Gen Day 1',
+          scheduledDays: ['Mon'],
+          exercises: [
+            { id: 'gp1', exerciseId: 'ex-push-ups', sets: 3, reps: '12', restSeconds: 60 },
+          ],
+        },
+        {
+          name: 'Gen Day 2',
+          scheduledDays: ['Thu'],
+          exercises: [
+            { id: 'gp2', exerciseId: 'ex-bodyweight-squat', sets: 3, reps: '15', restSeconds: 60 },
+          ],
+        },
+      ]);
+    });
+    expect(result.current.plans.length).toBe(initialPlanCount + 2);
+
+    const customProg = {
+      ...result.current.programs[0],
+      id: 'prog-custom-test',
+      name: 'My Custom 30-Day',
+      isCustom: true,
+    };
+    act(() => {
+      result.current.saveCustomProgram(customProg, true);
+    });
+    expect(result.current.customPrograms).toHaveLength(1);
+    expect(result.current.programs.length).toBe(5);
+    expect(result.current.activeProgram?.programId).toBe('prog-custom-test');
+
+    act(() => {
+      result.current.deleteCustomProgram('prog-custom-test');
+    });
+    expect(result.current.customPrograms).toHaveLength(0);
+    expect(result.current.activeProgram).toBeNull();
+  });
+
+  it('hydrates legacy localStorage data without activeProgram or customPrograms cleanly', () => {
+    const legacy = {
+      exercises: [
+        {
+          id: 'ex-bench-press',
+          name: 'Barbell Bench Press',
+          muscleGroup: 'Chest',
+          equipment: 'Barbell',
+          formTip: 'Keep shoulder blades retracted.',
+        },
+      ],
+      plans: [
+        {
+          id: 'plan-legacy',
+          name: 'Legacy Plan',
+          scheduledDays: ['Mon'],
+          exercises: [
+            { id: 'pe-leg', exerciseId: 'ex-bench-press', sets: 3, reps: '8', restSeconds: 90 },
+          ],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      logs: [],
+      settings: {
+        weightUnit: 'kg',
+        defaultRestSeconds: 90,
+        soundEnabled: true,
+        hapticsEnabled: true,
+      },
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
+
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+    expect(result.current.plans.some((p) => p.id === 'plan-legacy')).toBe(true);
+    expect(result.current.activeProgram).toBeNull();
+    expect(result.current.customPrograms).toEqual([]);
+    expect(result.current.programs.length).toBe(4);
+    expect(result.current.settings.voiceEnabled).toBe(false);
+    expect(result.current.settings.workoutRemindersEnabled).toBe(false);
+    expect(result.current.settings.workoutReminderTime).toBe('18:00');
+    expect(result.current.settings.restTimerNotificationEnabled).toBe(true);
+    expect(result.current.settings.dailyCheckInEnabled).toBe(false);
+    expect(result.current.settings.dailyCheckInTime).toBe('20:00');
+  });
+
+  it('persists voice coach and notification reminder settings cleanly', () => {
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+
+    expect(result.current.settings.voiceEnabled).toBe(false);
+    expect(result.current.settings.workoutRemindersEnabled).toBe(false);
+    expect(result.current.settings.workoutReminderTime).toBe('18:00');
+    expect(result.current.settings.restTimerNotificationEnabled).toBe(true);
+    expect(result.current.settings.dailyCheckInEnabled).toBe(false);
+    expect(result.current.settings.dailyCheckInTime).toBe('20:00');
+
+    act(() => {
+      result.current.updateSettings({
+        voiceEnabled: true,
+        workoutRemindersEnabled: true,
+        workoutReminderTime: '06:30',
+        restTimerNotificationEnabled: false,
+        dailyCheckInEnabled: true,
+        dailyCheckInTime: '21:00',
+      });
+    });
+
+    expect(result.current.settings.voiceEnabled).toBe(true);
+    expect(result.current.settings.workoutRemindersEnabled).toBe(true);
+    expect(result.current.settings.workoutReminderTime).toBe('06:30');
+    expect(result.current.settings.restTimerNotificationEnabled).toBe(false);
+    expect(result.current.settings.dailyCheckInEnabled).toBe(true);
+    expect(result.current.settings.dailyCheckInTime).toBe('21:00');
+
+    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
+    expect(stored.settings.voiceEnabled).toBe(true);
+    expect(stored.settings.workoutReminderTime).toBe('06:30');
+    expect(stored.settings.dailyCheckInTime).toBe('21:00');
   });
 });

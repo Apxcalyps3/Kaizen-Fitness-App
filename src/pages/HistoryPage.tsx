@@ -1,11 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, ChevronDown, ChevronUp, Clock, History, Trash2 } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
+import { SET_STYLE_LABELS } from '../types/workout';
 import { formatDuration } from '../utils/feedback';
 
-export const HistoryPage: React.FC = () => {
+interface HistoryPageProps {
+  initialExpandedLogId?: string | null;
+}
+
+export const HistoryPage: React.FC<HistoryPageProps> = ({
+  initialExpandedLogId = null,
+}) => {
   const { logs, deleteWorkoutLog, settings } = useFitnessStore();
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(initialExpandedLogId);
+
+  useEffect(() => {
+    if (initialExpandedLogId) {
+      setExpandedId(initialExpandedLogId);
+    }
+  }, [initialExpandedLogId]);
 
   const formatDate = (iso: string) => {
     try {
@@ -95,19 +108,36 @@ export const HistoryPage: React.FC = () => {
                   <div className="px-4 pb-4 pt-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-3">
                     {log.entries.map((entry, idx) => (
                       <div key={`${entry.exerciseId}-${idx}`} className="space-y-1">
-                        <h4 className="text-xs font-semibold text-slate-900 dark:text-white">
-                          {entry.exerciseName}
-                        </h4>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="text-xs font-semibold text-slate-900 dark:text-white">
+                            {entry.exerciseName}
+                          </h4>
+                          {entry.groupLabel && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-300 font-semibold">
+                              {entry.groupLabel}
+                            </span>
+                          )}
+                          {entry.setStyle && entry.setStyle !== 'standard' && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold">
+                              {SET_STYLE_LABELS[entry.setStyle]}
+                            </span>
+                          )}
+                        </div>
                         <div className="flex flex-wrap gap-1.5">
                           {entry.sets.map((s) => (
                             <span
                               key={s.setNumber}
-                              className={`text-[11px] px-2 py-1 rounded-lg border ${
+                              className={`inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg border ${
                                 s.completed
                                   ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200 font-medium'
                                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 line-through'
                               }`}
                             >
+                              {s.isDropSet && (
+                                <span className="text-[9px] font-bold uppercase px-1 rounded bg-amber-100 dark:bg-amber-500/25 text-amber-900 dark:text-amber-300">
+                                  DROP
+                                </span>
+                              )}
                               #{s.setNumber}: {s.reps}
                               {s.weight !== undefined
                                 ? ` @ ${s.weight}${settings.weightUnit}`
