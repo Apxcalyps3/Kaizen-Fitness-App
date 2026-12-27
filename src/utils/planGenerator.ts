@@ -37,23 +37,19 @@ export interface GeneratedPlanBundle {
 
 export const HIGH_IMPACT_EXERCISE_IDS = new Set<string>([
   'ex-depth-jumps',
-  'ex-tuck-jumps',
   'ex-burpees',
-  'ex-box-jumps',
   'ex-lunge-jumps',
   'ex-jump-squats',
-  'ex-broad-jumps',
   'ex-plyo-push-ups',
   'ex-clap-push-ups',
-  'ex-single-leg-hops',
   'ex-explosive-pull-ups',
+  'ex-star-jumps',
+  'ex-superman-push-ups',
 ]);
 
 const TIME_BASED_EXERCISE_IDS = new Set<string>([
   'ex-plank',
   'ex-side-plank',
-  'ex-hollow-body-hold',
-  'ex-superman-hold',
   'ex-wall-sit',
   'ex-l-sit-hold',
   'ex-farmers-walk',
@@ -63,15 +59,19 @@ const TIME_BASED_EXERCISE_IDS = new Set<string>([
   'ex-battle-ropes',
   'ex-jump-rope',
   'ex-incline-walk',
-  'ex-rowing-machine',
   'ex-flutter-kicks',
-  'ex-dead-hang',
-  'ex-pinch-grip-hold',
+  'ex-ski-erg',
   'ex-wrist-weight-shadow-boxing',
   'ex-parallette-tuck-planche',
   'ex-wall-handstand-hold',
   'ex-assault-bike',
   'ex-stair-climber',
+  'ex-lean-planche',
+  'ex-front-lever',
+  'ex-full-planche',
+  'ex-straddle-planche',
+  'ex-back-lever',
+  'ex-human-flag',
 ]);
 
 export function shouldSuggestLowImpact(

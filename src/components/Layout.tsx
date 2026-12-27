@@ -69,7 +69,7 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
         </header>
 
-        <main className={`relative z-10 flex-1 px-4 py-4 ${hideNav ? 'pb-safe' : 'pb-24'}`}>
+        <main className={`relative flex-1 px-4 py-4 ${hideNav ? 'pb-safe' : 'pb-24'}`}>
           {children}
         </main>
 

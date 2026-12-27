@@ -14,6 +14,8 @@ android/local.properties
 android/captures/
 *.apk
 *.aab
+*.jks
+*.keystore
 
 # Logs & OS files
 npm-debug.log*

@@ -1,7 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FitnessProvider, STORAGE_KEY, useFitnessStore } from './useFitnessStore';
+import { EXERCISE_GUIDES } from '../data/exerciseGuides';
 import { EQUIPMENT_LIST, TRAINING_STYLES } from '../types/workout';
 import {
   calculateBmi,
@@ -18,21 +21,41 @@ describe('useFitnessStore', () => {
     window.localStorage.clear();
   });
 
-  it('seeds 173 curated exercises with guides, difficulty, equipment, training styles, muscles & form GIFs and 4 starter plans', () => {
+  it('seeds 196 curated exercises with guides, difficulty, equipment, training styles, muscles & smooth verified form GIFs (<=250ms) and 4 starter plans', () => {
     const { result } = renderHook(() => useFitnessStore(), { wrapper });
-    expect(result.current.exercises.length).toBe(173);
+    expect(result.current.exercises.length).toBe(196);
     expect(result.current.plans.length).toBe(4);
     expect(result.current.settings.weightUnit).toBe('kg');
     expect(result.current.settings.theme).toBe('dark');
     expect(result.current.favoriteExerciseIds).toEqual([]);
 
     const seenIds = new Set<string>();
+    const guideKeys = Object.keys(EXERCISE_GUIDES);
     for (const ex of result.current.exercises) {
       expect(seenIds.has(ex.id)).toBe(false);
       seenIds.add(ex.id);
+      expect(EXERCISE_GUIDES[ex.id]).toBeDefined();
       expect(ex.primaryMuscles.length).toBeGreaterThan(0);
-      if (ex.formGifUrl !== undefined) {
-        expect(ex.formGifUrl).toBe(`/exercises/${ex.id}.gif`);
+      expect(ex.formGifUrl).toBe(`/exercises/${ex.id}.gif`);
+      const gifPath = path.resolve(
+        process.cwd(),
+        'public',
+        'exercises',
+        `${ex.id}.gif`
+      );
+      expect(fs.existsSync(gifPath)).toBe(true);
+      const buf = fs.readFileSync(gifPath);
+      expect(buf.subarray(0, 4).toString('ascii')).toBe('GIF8');
+      for (let i = 0; i < buf.length - 7; i++) {
+        if (
+          buf[i] === 0x21 &&
+          buf[i + 1] === 0xf9 &&
+          buf[i + 2] === 0x04 &&
+          buf[i + 7] === 0x00
+        ) {
+          const delayMs = buf.readUInt16LE(i + 4) * 10;
+          expect(delayMs).toBeLessThanOrEqual(250);
+        }
       }
       expect(ex.steps?.length).toBeGreaterThanOrEqual(3);
       expect(Boolean(ex.commonMistake?.trim())).toBe(true);
@@ -40,6 +63,80 @@ describe('useFitnessStore', () => {
       expect(TRAINING_STYLES).toContain(ex.trainingStyle);
       expect(['Beginner', 'Intermediate', 'Advanced']).toContain(ex.difficulty);
     }
+
+    // Zero orphaned entries in EXERCISE_GUIDES
+    expect(guideKeys.length).toBe(seenIds.size);
+    for (const key of guideKeys) {
+      expect(seenIds.has(key)).toBe(true);
+    }
+
+    // Verify newly added calisthenics, push-up & skill staples exist with GIFs
+    expect(result.current.getExerciseById('ex-sissy-squat')?.formGifUrl).toBe(
+      '/exercises/ex-sissy-squat.gif'
+    );
+    expect(result.current.getExerciseById('ex-cossack-squat')?.formGifUrl).toBe(
+      '/exercises/ex-cossack-squat.gif'
+    );
+    expect(result.current.getExerciseById('ex-zottman-curl')?.formGifUrl).toBe(
+      '/exercises/ex-zottman-curl.gif'
+    );
+    expect(result.current.getExerciseById('ex-barbell-good-morning')?.formGifUrl).toBe(
+      '/exercises/ex-barbell-good-morning.gif'
+    );
+    expect(result.current.getExerciseById('ex-wide-push-ups')?.formGifUrl).toBe(
+      '/exercises/ex-wide-push-ups.gif'
+    );
+    expect(result.current.getExerciseById('ex-knee-push-ups')?.formGifUrl).toBe(
+      '/exercises/ex-knee-push-ups.gif'
+    );
+    expect(result.current.getExerciseById('ex-one-arm-push-ups')?.formGifUrl).toBe(
+      '/exercises/ex-one-arm-push-ups.gif'
+    );
+    expect(result.current.getExerciseById('ex-full-planche')?.formGifUrl).toBe(
+      '/exercises/ex-full-planche.gif'
+    );
+    expect(result.current.getExerciseById('ex-straddle-planche')?.formGifUrl).toBe(
+      '/exercises/ex-straddle-planche.gif'
+    );
+    expect(result.current.getExerciseById('ex-full-planche-push-up')?.formGifUrl).toBe(
+      '/exercises/ex-full-planche-push-up.gif'
+    );
+    expect(result.current.getExerciseById('ex-back-lever')?.formGifUrl).toBe(
+      '/exercises/ex-back-lever.gif'
+    );
+    expect(result.current.getExerciseById('ex-human-flag')?.formGifUrl).toBe(
+      '/exercises/ex-human-flag.gif'
+    );
+    expect(result.current.getExerciseById('ex-bodyweight-russian-twist')?.equipment).toBe(
+      'Bodyweight'
+    );
+    expect(result.current.getExerciseById('ex-decline-barbell-bench')?.formGifUrl).toBe(
+      '/exercises/ex-decline-barbell-bench.gif'
+    );
+    expect(result.current.getExerciseById('ex-turkish-get-up')?.equipment).toBe(
+      'Kettlebell'
+    );
+    expect(result.current.getExerciseById('ex-seated-glute-stretch')?.trainingStyle).toBe(
+      'Mobility'
+    );
+    expect(result.current.getExerciseById('ex-parallette-tuck-planche')?.name).toBe(
+      'Frog Planche'
+    );
+    expect(result.current.getExerciseById('ex-explosive-pull-ups')?.name).toBe(
+      'Kipping Ring Muscle-Up'
+    );
+    expect(result.current.getExerciseById('ex-explosive-pull-ups')?.equipment).toBe(
+      'Rings / Straps'
+    );
+    expect(result.current.getExerciseById('ex-muscle-ups')?.name).toBe(
+      'Ring Muscle-Ups'
+    );
+    expect(result.current.getExerciseById('ex-l-sit-hold')?.name).toBe(
+      'Floor L-Sit Hold'
+    );
+    expect(result.current.getExerciseById('ex-russian-twist')?.name).toBe(
+      'Weighted Russian Twist'
+    );
 
     // Verify re-tagged and newly added equipment categories & Mobility style
     expect(result.current.getExerciseById('ex-pull-ups')?.equipment).toBe(
@@ -51,8 +148,8 @@ describe('useFitnessStore', () => {
     expect(result.current.getExerciseById('ex-weighted-pull-ups')?.equipment).toBe(
       'Grip / Weighted'
     );
-    expect(result.current.getExerciseById('ex-box-jumps')?.equipment).toBe(
-      'Bench / Box'
+    expect(result.current.getExerciseById('ex-depth-jumps')?.equipment).toBe(
+      'Bodyweight'
     );
     expect(result.current.getExerciseById('ex-ab-wheel-rollout')?.equipment).toBe(
       'Home / Mobility'
@@ -69,8 +166,14 @@ describe('useFitnessStore', () => {
     expect(result.current.getExerciseById('ex-foam-roller-thoracic')?.trainingStyle).toBe(
       'Mobility'
     );
-    expect(result.current.getExerciseById('ex-wall-angels')?.trainingStyle).toBe(
+    expect(result.current.getExerciseById('ex-roller-shoulder-retractor')?.trainingStyle).toBe(
       'Mobility'
+    );
+    expect(result.current.getExerciseById('ex-archer-pull-ups')?.formGifUrl).toBe(
+      '/exercises/ex-archer-pull-ups.gif'
+    );
+    expect(result.current.getExerciseById('ex-ski-erg')?.formGifUrl).toBe(
+      '/exercises/ex-ski-erg.gif'
     );
 
     expect(result.current.getExerciseById('ex-kb-snatch')?.difficulty).toBe(
@@ -81,6 +184,9 @@ describe('useFitnessStore', () => {
     );
     expect(result.current.getExerciseById('ex-pallof-press')?.muscleGroup).toBe(
       'Core'
+    );
+    expect(result.current.getExerciseById('ex-pallof-press')?.equipment).toBe(
+      'Resistance Band'
     );
     expect(result.current.getExerciseById('ex-battle-ropes')?.muscleGroup).toBe(
       'Cardio'
@@ -232,6 +338,21 @@ describe('useFitnessStore', () => {
             formTip: 'Pull chest to bar.',
           },
           {
+            id: 'ex-wall-angels',
+            name: 'Wall Angels',
+            muscleGroup: 'Shoulders',
+            equipment: 'Home / Mobility',
+            formTip: 'Slide arms up the wall.',
+          },
+          {
+            id: 'ex-rowing-machine',
+            name: 'Rowing Machine',
+            muscleGroup: 'Cardio',
+            equipment: 'Machine',
+            formTip: 'Drive with legs first.',
+            formGifUrl: '/exercises/ex-rowing-machine.gif',
+          },
+          {
             id: 'ex-custom-old',
             name: 'Old Custom Move',
             muscleGroup: 'Back',
@@ -282,7 +403,7 @@ describe('useFitnessStore', () => {
     expect(Boolean(bench?.commonMistake?.trim())).toBe(true);
     expect(result.current.settings.theme).toBe('dark');
     expect(result.current.favoriteExerciseIds).toEqual([]);
-    expect(result.current.getExerciseById('ex-box-jumps')?.trainingStyle).toBe(
+    expect(result.current.getExerciseById('ex-depth-jumps')?.trainingStyle).toBe(
       'Plyometrics'
     );
     expect(result.current.getExerciseById('ex-chin-ups')?.trainingStyle).toBe(
@@ -312,7 +433,42 @@ describe('useFitnessStore', () => {
       'Mobility'
     );
     expect(result.current.getExerciseById('ex-hand-gripper-crush')?.equipment).toBe(
-      'Grip / Weighted'
+      'Machine'
+    );
+    // Removed no-GIF starter IDs should be replaced cleanly by dataset-backed starters
+    expect(result.current.getExerciseById('ex-wall-angels')).toBeUndefined();
+    expect(result.current.getExerciseById('ex-roller-shoulder-retractor')?.formGifUrl).toBe(
+      '/exercises/ex-roller-shoulder-retractor.gif'
+    );
+    // Retired no-GIF starter IDs must be dropped cleanly on legacy hydration
+    expect(result.current.getExerciseById('ex-rowing-machine')).toBeUndefined();
+    expect(result.current.getExerciseById('ex-pike-push-ups')).toBeUndefined();
+    expect(result.current.getExerciseById('ex-shrimp-squat')).toBeUndefined();
+    expect(result.current.getExerciseById('ex-dragon-flag')).toBeUndefined();
+    expect(result.current.getExerciseById('ex-box-jumps')).toBeUndefined();
+    // Newly added calisthenics & Planche/Lever/Flag starters should be appended
+    expect(result.current.getExerciseById('ex-sissy-squat')?.difficulty).toBe('Advanced');
+    expect(result.current.getExerciseById('ex-cossack-squat')?.formGifUrl).toBe(
+      '/exercises/ex-cossack-squat.gif'
+    );
+    expect(result.current.getExerciseById('ex-full-planche')?.difficulty).toBe('Advanced');
+    expect(result.current.getExerciseById('ex-back-lever')?.formGifUrl).toBe(
+      '/exercises/ex-back-lever.gif'
+    );
+    expect(result.current.getExerciseById('ex-human-flag')?.formGifUrl).toBe(
+      '/exercises/ex-human-flag.gif'
+    );
+    expect(result.current.getExerciseById('ex-bodyweight-russian-twist')?.equipment).toBe(
+      'Bodyweight'
+    );
+    expect(result.current.getExerciseById('ex-decline-barbell-bench')?.formGifUrl).toBe(
+      '/exercises/ex-decline-barbell-bench.gif'
+    );
+    expect(result.current.getExerciseById('ex-turkish-get-up')?.equipment).toBe(
+      'Kettlebell'
+    );
+    expect(result.current.getExerciseById('ex-seated-glute-stretch')?.trainingStyle).toBe(
+      'Mobility'
     );
 
     // User's existing plans must NOT be overwritten

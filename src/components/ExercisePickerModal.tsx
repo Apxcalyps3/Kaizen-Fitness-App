@@ -107,6 +107,8 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
       if (favoriteSet.has(ex.id)) favs.push(ex);
       else rest.push(ex);
     }
+    favs.sort((a, b) => a.name.localeCompare(b.name));
+    rest.sort((a, b) => a.name.localeCompare(b.name));
     return [...favs, ...rest];
   }, [
     exercises,

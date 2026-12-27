@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Edit3,
+  Globe,
   Plus,
   Search,
   Star,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ExerciseFormGif } from '../components/ExerciseFormGif';
 import { MuscleDiagram } from '../components/MuscleDiagram';
+import { OnlineCatalogModal } from '../components/OnlineCatalogModal';
 import { useFitnessStore } from '../store/useFitnessStore';
 import type {
   Difficulty,
@@ -90,6 +92,10 @@ export const ExercisesPage: React.FC = () => {
   // Add-to-Plan modal state
   const [addToPlanExercise, setAddToPlanExercise] = useState<Exercise | null>(null);
 
+  // Online Catalog modal state
+  const [onlineCatalogOpen, setOnlineCatalogOpen] = useState(false);
+  const [onlineCatalogQuery, setOnlineCatalogQuery] = useState('');
+
   // Add / Edit Custom Exercise modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -158,6 +164,8 @@ export const ExercisesPage: React.FC = () => {
       if (favoriteSet.has(ex.id)) favs.push(ex);
       else rest.push(ex);
     }
+    favs.sort((a, b) => a.name.localeCompare(b.name));
+    rest.sort((a, b) => a.name.localeCompare(b.name));
     return [...favs, ...rest];
   }, [
     exercises,
@@ -297,14 +305,27 @@ export const ExercisesPage: React.FC = () => {
               : `Showing ${filtered.length} of ${exercises.length} exercises`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[42px] shrink-0 kaizen-glow-cta transition-all"
-        >
-          <Plus className="h-4 w-4" />
-          Custom
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setOnlineCatalogQuery('');
+              setOnlineCatalogOpen(true);
+            }}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-white dark:bg-[#151B19] hover:bg-emerald-50 dark:hover:bg-emerald-500/15 border border-slate-200 dark:border-white/[0.1] text-emerald-800 dark:text-emerald-300 text-xs font-bold min-h-[42px] shrink-0 transition-colors"
+          >
+            <Globe className="h-3.5 w-3.5" />
+            Online
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[42px] shrink-0 kaizen-glow-cta transition-all"
+          >
+            <Plus className="h-4 w-4" />
+            Custom
+          </button>
+        </div>
       </div>
 
       {toast && (
@@ -468,6 +489,21 @@ export const ExercisesPage: React.FC = () => {
             {selectedStyle === 'Favorites'
               ? 'No favorite exercises yet. Tap the star icon on any exercise to pin it here.'
               : 'No exercises match your filters.'}
+            {selectedStyle !== 'Favorites' && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnlineCatalogQuery(search.trim());
+                    setOnlineCatalogOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold transition-colors"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Search Online Catalog
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           filtered.map((ex) => {
@@ -480,6 +516,10 @@ export const ExercisesPage: React.FC = () => {
               <div
                 key={ex.id}
                 id={`exercise-card-${ex.id}`}
+                style={{
+                  contentVisibility: 'auto',
+                  containIntrinsicSize: 'auto 88px',
+                }}
                 className={`bg-white dark:bg-[#121716] border rounded-2xl overflow-hidden shadow-xs transition-colors ${
                   isExpanded
                     ? 'border-emerald-700/70 dark:border-emerald-400/50'
@@ -790,7 +830,7 @@ export const ExercisesPage: React.FC = () => {
             aria-modal="true"
             aria-label={editingId ? 'Edit Custom Exercise' : 'Add Custom Exercise'}
             onSubmit={handleSaveCustom}
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 pb-safe space-y-3 shadow-2xl"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1077,6 +1117,17 @@ export const ExercisesPage: React.FC = () => {
           </form>
         </div>
       )}
+      {/* Online Exercise Catalog Modal */}
+      <OnlineCatalogModal
+        open={onlineCatalogOpen}
+        initialQuery={onlineCatalogQuery}
+        existingExercises={exercises}
+        onClose={() => setOnlineCatalogOpen(false)}
+        onImport={(input) => {
+          addCustomExercise(input);
+          showToast(`Imported "${input.name}"`);
+        }}
+      />
     </div>
   );
 };

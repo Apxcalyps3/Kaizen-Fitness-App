@@ -35,6 +35,34 @@ export const STORAGE_KEY = 'kaizen_fitness_v1';
 
 const STARTER_BY_ID = new Map(STARTER_EXERCISES.map((ex) => [ex.id, ex]));
 
+const REPLACED_STARTER_IDS = new Set<string>([
+  'ex-towel-pull-ups',
+  'ex-sliding-hamstring-curl',
+  'ex-isometric-towel-curl',
+  'ex-dead-hang',
+  'ex-pinch-grip-hold',
+  'ex-ankle-weight-donkey-kicks',
+  'ex-suspension-pike',
+  'ex-parallette-deficit-push-ups',
+  'ex-wall-angels',
+  'ex-wall-balls',
+  'ex-swiss-ball-stir-the-pot',
+  'ex-sled-push',
+  'ex-band-shoulder-dislocates',
+  // Retired no-GIF starter IDs (100% GIF coverage)
+  'ex-box-jumps',
+  'ex-broad-jumps',
+  'ex-tuck-jumps',
+  'ex-hollow-body-hold',
+  'ex-superman-hold',
+  'ex-single-leg-hops',
+  'ex-landmine-press',
+  'ex-rowing-machine',
+  'ex-shrimp-squat',
+  'ex-dragon-flag',
+  'ex-pike-push-ups',
+]);
+
 function inferTrainingStyle(ex: Pick<Exercise, 'muscleGroup' | 'equipment'>): TrainingStyle {
   if (ex.muscleGroup === 'Cardio') return 'Cardio';
   if (ex.equipment === 'Bodyweight') return 'Calisthenics';
@@ -43,13 +71,17 @@ function inferTrainingStyle(ex: Pick<Exercise, 'muscleGroup' | 'equipment'>): Tr
 
 export function hydrateExercises(exercises: Exercise[]): Exercise[] {
   const existingIds = new Set<string>();
-  const hydrated = exercises.map((ex) => {
+  const hydrated = exercises
+    .filter((ex) => ex.isCustom || !REPLACED_STARTER_IDS.has(ex.id))
+    .map((ex) => {
     existingIds.add(ex.id);
     const starter = STARTER_BY_ID.get(ex.id);
     if (starter && !ex.isCustom) {
       return {
         ...starter,
         ...ex,
+        name: starter.name,
+        formTip: starter.formTip,
         equipment: starter.equipment,
         trainingStyle: starter.trainingStyle,
         difficulty: ex.difficulty || starter.difficulty,
@@ -71,7 +103,7 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
             : starter.secondaryMuscles
               ? [...starter.secondaryMuscles]
               : undefined,
-        formGifUrl: ex.formGifUrl || starter.formGifUrl,
+        formGifUrl: starter.formGifUrl,
       };
     }
 
