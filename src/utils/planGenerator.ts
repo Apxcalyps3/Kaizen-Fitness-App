@@ -9,15 +9,25 @@ import type {
   PlannedExercise,
   ProgramDayTemplate,
   ProgramEquipmentTag,
+  ProgressionRule,
+  TrainingFocus,
   WorkoutProgram,
 } from '../types/workout';
 import { generateId } from './feedback';
 import {
+  VOLUME_TARGETS_BY_LEVEL,
+  auditWeeklyMovementPatterns,
   buildWarmupAndCooldown,
+  computeFractionalWeeklyVolume,
   filterByAvailableEquipment,
   getExerciseOrderTier,
+  getFoundationalPattern,
+  getLengthenedPositionBonus,
   getSubRegionKey,
   orderExercisesCompoundFirst,
+  type FoundationalPatternKey,
+  type MovementPatternAudit,
+  type MuscleFractionalVolume,
 } from './workoutProgramming';
 
 export type GeneratorEquipment = 'bodyweight' | 'dumbbell' | 'full_gym';
@@ -53,6 +63,7 @@ export interface PlanGeneratorConfig {
   equipment?: GeneratorEquipment;
   availableEquipment?: Equipment[];
   category?: GeneratorCategory;
+  trainingFocus?: TrainingFocus;
   difficulty: Difficulty;
   lowImpact: boolean;
   outputMode: GeneratorOutputMode;
@@ -60,10 +71,72 @@ export interface PlanGeneratorConfig {
   customName?: string;
 }
 
+export interface ResearchBlueprintPreset {
+  id: string;
+  label: string;
+  subtitle: string;
+  daysPerWeek: number;
+  durationMinutes: GeneratorDuration;
+  availableEquipment: Equipment[];
+  difficulty: Difficulty;
+  trainingFocus: TrainingFocus;
+  goal: NutritionGoal;
+  lowImpact: boolean;
+}
+
+export const RESEARCH_BLUEPRINTS: ResearchBlueprintPreset[] = [
+  {
+    id: 'bp-beginner-bw-3',
+    label: 'Beginner BW 3×',
+    subtitle: 'Full-Body · 2–3 RIR',
+    daysPerWeek: 3,
+    durationMinutes: 45,
+    availableEquipment: ['Bodyweight', 'Pull-Up Bar', 'Rings / Straps'],
+    difficulty: 'Beginner',
+    trainingFocus: 'balanced',
+    goal: 'maintain',
+    lowImpact: true,
+  },
+  {
+    id: 'bp-home-db-4',
+    label: 'Home DB 4×',
+    subtitle: 'Upper/Lower · 1–2 RIR',
+    daysPerWeek: 4,
+    durationMinutes: 60,
+    availableEquipment: ['Bodyweight', 'Dumbbell', 'Bench / Box', 'Resistance Band'],
+    difficulty: 'Intermediate',
+    trainingFocus: 'hypertrophy',
+    goal: 'maintain',
+    lowImpact: false,
+  },
+  {
+    id: 'bp-gym-5',
+    label: 'Full Gym 5×',
+    subtitle: 'UL/PPL · DUP',
+    daysPerWeek: 5,
+    durationMinutes: 60,
+    availableEquipment: [
+      'Bodyweight',
+      'Barbell',
+      'Dumbbell',
+      'Cable',
+      'Machine',
+      'Bench / Box',
+      'Pull-Up Bar',
+    ],
+    difficulty: 'Advanced',
+    trainingFocus: 'balanced',
+    goal: 'bulk',
+    lowImpact: false,
+  },
+];
+
 export interface GeneratedPlanBundle {
   splitLabel: string;
   plans: CreatePlanInput[];
   program: WorkoutProgram;
+  fractionalVolume: MuscleFractionalVolume[];
+  movementAudit: MovementPatternAudit;
 }
 
 export const HIGH_IMPACT_EXERCISE_IDS = new Set<string>([
@@ -415,6 +488,7 @@ function scoreExercise(
   usedBaseInDay: Set<string>,
   usedSubRegionsInDay: Set<string>,
   usedIdsInProgram: Set<string>,
+  coveredPatternsInProgram: Set<FoundationalPatternKey>,
   rand: () => number
 ): number {
   let score = rand() * 10;
@@ -428,13 +502,38 @@ function scoreExercise(
   const tier = getExerciseOrderTier(ex);
   score += tier === 1 ? 45 : tier === 2 ? 25 : 10;
 
+  // Reward uncovered foundational movement patterns across the weekly split
+  const fp = getFoundationalPattern(ex);
+  if (fp && !coveredPatternsInProgram.has(fp)) {
+    score += 75;
+  }
+
+  const effectiveEq =
+    config.equipment ?? deriveEquipmentFromList(config.availableEquipment);
+
+  // Bodyweight-only: prioritize unilateral leg progressions & doorframe/inverted rows
+  if (effectiveEq === 'bodyweight') {
+    if (
+      /split squat|pistol|shrimp|single-leg|single leg|lunge|nordic|bulgarian|inverted|doorframe|ring row/.test(
+        ex.name.toLowerCase()
+      )
+    ) {
+      score += 40;
+    }
+  }
+
+  // Full gym / commercial setup: prioritize stretch-mediated / lengthened-position hypertrophy
+  if (effectiveEq === 'full_gym' || ex.equipment === 'Cable' || ex.equipment === 'Machine') {
+    score += getLengthenedPositionBonus(ex);
+  }
+
   if (config.category === 'hiit_tabata' && (ex.muscleGroup === 'Cardio' || ex.trainingStyle === 'Plyometrics')) {
     score += 120;
   }
 
-  if (config.equipment === 'dumbbell' && ex.equipment === 'Dumbbell') score += 28;
+  if (effectiveEq === 'dumbbell' && ex.equipment === 'Dumbbell') score += 28;
   if (
-    config.equipment === 'full_gym' &&
+    effectiveEq === 'full_gym' &&
     (ex.equipment === 'Barbell' || ex.equipment === 'Cable' || ex.equipment === 'Machine')
   ) {
     score += 18;
@@ -454,30 +553,69 @@ function tunePrescription(
   ex: Exercise,
   slotIndex: number,
   goal: NutritionGoal,
-  useSuperset: boolean
+  useSuperset: boolean,
+  difficulty: Difficulty,
+  trainingFocus: TrainingFocus,
+  effectiveEquipment: GeneratorEquipment
 ): {
   sets: number;
   reps: string;
   restSeconds: number;
   setStyle?: PlannedExercise['setStyle'];
   workSeconds?: number;
+  targetRir: string;
+  progressionRule: ProgressionRule;
+  trainingFocus: TrainingFocus;
 } {
   const isTimed = TIME_BASED_EXERCISE_IDS.has(ex.id);
+  const levelTarget = VOLUME_TARGETS_BY_LEVEL[difficulty];
+  const isCompound = getExerciseOrderTier(ex) === 1;
+  const isBeginner = difficulty === 'Beginner';
+  const isHomeDumbbell = effectiveEquipment === 'dumbbell';
+
+  // Enforce Beginner safety: never prescribe 0 RIR
+  const targetRir = isBeginner
+    ? '2-3'
+    : trainingFocus === 'strength'
+      ? levelTarget.strengthRir
+      : isCompound
+        ? difficulty === 'Advanced'
+          ? '2-3'
+          : levelTarget.defaultRir
+        : levelTarget.hypertrophyRir;
+
+  const progressionRule: ProgressionRule = isBeginner
+    ? 'linear'
+    : trainingFocus === 'strength' && difficulty === 'Advanced'
+      ? 'dup'
+      : isHomeDumbbell
+        ? 'double'
+        : levelTarget.progressionRule;
+
+  // Enforce minimum 60s rest on compounds
+  const clampCompoundRest = (rest: number) =>
+    isCompound ? Math.max(60, rest) : rest;
 
   if (goal === 'cut') {
     if (isTimed) {
       return {
         sets: 3,
         reps: '40s',
-        restSeconds: useSuperset ? 45 : 45,
+        restSeconds: 45,
         setStyle: 'timed',
         workSeconds: 40,
+        targetRir,
+        progressionRule,
+        trainingFocus,
       };
     }
     return {
       sets: 3,
-      reps: '12-15',
-      restSeconds: useSuperset ? 60 : 50,
+      reps: isHomeDumbbell ? '10-15' : '12-15',
+      restSeconds: clampCompoundRest(useSuperset ? 60 : 60),
+      targetRir,
+      progressionRule,
+      trainingFocus,
     };
   }
 
@@ -489,12 +627,27 @@ function tunePrescription(
         restSeconds: 60,
         setStyle: 'timed',
         workSeconds: 45,
+        targetRir,
+        progressionRule,
+        trainingFocus,
       };
     }
+    const isStrengthCompound = trainingFocus === 'strength' && isCompound && !isBeginner;
     return {
       sets: slotIndex < 2 ? 4 : 3,
-      reps: slotIndex < 2 ? '6-8' : '8-10',
-      restSeconds: useSuperset ? 75 : slotIndex < 2 ? 120 : 90,
+      reps: isStrengthCompound
+        ? '4-6'
+        : slotIndex < 2
+          ? '6-8'
+          : isHomeDumbbell
+            ? '8-15'
+            : '8-10',
+      restSeconds: clampCompoundRest(
+        isStrengthCompound ? 180 : useSuperset ? 75 : slotIndex < 2 ? 120 : 90
+      ),
+      targetRir,
+      progressionRule,
+      trainingFocus,
     };
   }
 
@@ -506,12 +659,25 @@ function tunePrescription(
       restSeconds: 60,
       setStyle: 'timed',
       workSeconds: 40,
+      targetRir,
+      progressionRule,
+      trainingFocus,
     };
   }
+  const isStrengthMaintain = trainingFocus === 'strength' && isCompound && !isBeginner;
   return {
-    sets: 3,
-    reps: '10-12',
-    restSeconds: useSuperset ? 60 : 75,
+    sets: difficulty === 'Advanced' && slotIndex < 2 ? 4 : 3,
+    reps: isStrengthMaintain
+      ? '4-6'
+      : isHomeDumbbell
+        ? '8-15'
+        : '10-12',
+    restSeconds: clampCompoundRest(
+      isStrengthMaintain ? 180 : useSuperset ? 60 : isCompound ? 90 : 75
+    ),
+    targetRir,
+    progressionRule,
+    trainingFocus,
   };
 }
 
@@ -536,6 +702,9 @@ export function generateSmartPlans(
       : getDefaultScheduledDays(days.length);
 
   const usedIdsInProgram = new Set<string>();
+  const coveredPatternsInProgram = new Set<FoundationalPatternKey>();
+  const allSelectedExerciseObjs: Exercise[] = [];
+  const trainingFocus: TrainingFocus = config.trainingFocus ?? 'balanced';
   const plans: CreatePlanInput[] = [];
   const templates: ProgramDayTemplate[] = [];
 
@@ -577,6 +746,7 @@ export function generateSmartPlans(
           usedBaseInDay,
           usedSubRegionsInDay,
           usedIdsInProgram,
+          coveredPatternsInProgram,
           rand
         );
         if (s > bestScore) {
@@ -590,7 +760,10 @@ export function generateSmartPlans(
       usedIdsInProgram.add(best.id);
       usedSubRegionsInDay.add(getSubRegionKey(best));
       if (best.baseMovement) usedBaseInDay.add(best.baseMovement);
+      const fp = getFoundationalPattern(best);
+      if (fp) coveredPatternsInProgram.add(fp);
       selectedExerciseObjs.push(best);
+      allSelectedExerciseObjs.push(best);
     });
 
     const orderedExercises = isMobility || isHiit
@@ -612,6 +785,9 @@ export function generateSmartPlans(
             restSeconds: 20,
             setStyle: 'timed' as const,
             workSeconds: 30,
+            targetRir: config.difficulty === 'Beginner' ? '2-3' : '1-2',
+            progressionRule: 'double' as ProgressionRule,
+            trainingFocus,
           }
         : isMobility
           ? {
@@ -620,8 +796,19 @@ export function generateSmartPlans(
               restSeconds: 15,
               setStyle: 'timed' as const,
               workSeconds: 45,
+              targetRir: '4+',
+              progressionRule: 'linear' as ProgressionRule,
+              trainingFocus,
             }
-          : tunePrescription(ex, slotIdx, config.goal, shouldPair);
+          : tunePrescription(
+              ex,
+              slotIdx,
+              config.goal,
+              shouldPair,
+              config.difficulty,
+              trainingFocus,
+              effectiveEquipment
+            );
 
       const groupId = shouldPair
         ? isHiit && orderedExercises.length >= 3
@@ -642,6 +829,9 @@ export function generateSmartPlans(
         restSeconds: prescription.restSeconds,
         setStyle: prescription.setStyle,
         workSeconds: prescription.workSeconds,
+        targetRir: prescription.targetRir,
+        progressionRule: prescription.progressionRule,
+        trainingFocus: prescription.trainingFocus,
         groupId,
         groupType,
       });
@@ -713,9 +903,27 @@ export function generateSmartPlans(
     schedule: buildThirtyDaySchedule(templates, days.length),
   };
 
+  const exerciseById = new Map(exercisePool.map((ex) => [ex.id, ex]));
+  const fractionalVolume = computeFractionalWeeklyVolume(
+    plans,
+    (id) => exerciseById.get(id),
+    config.difficulty
+  );
+  const movementAudit = auditWeeklyMovementPatterns(
+    allSelectedExerciseObjs,
+    config.availableEquipment ??
+      (effectiveEquipment === 'bodyweight'
+        ? ['Bodyweight']
+        : effectiveEquipment === 'dumbbell'
+          ? ['Bodyweight', 'Dumbbell', 'Bench / Box', 'Resistance Band']
+          : ['Bodyweight', 'Barbell', 'Dumbbell', 'Cable', 'Machine', 'Pull-Up Bar'])
+  );
+
   return {
     splitLabel,
     plans,
     program,
+    fractionalVolume,
+    movementAudit,
   };
 }

@@ -13,6 +13,7 @@ interface MuscleDiagramProps {
   primaryMuscles: TargetMuscle[];
   secondaryMuscles?: TargetMuscle[];
   compact?: boolean;
+  showBadges?: boolean;
 }
 
 interface DiagramPalette {
@@ -143,6 +144,7 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
   primaryMuscles,
   secondaryMuscles = [],
   compact = false,
+  showBadges = true,
 }) => {
   const palette = LIGHT_PALETTE;
 
@@ -212,22 +214,22 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2.5 shadow-xs">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
           Target Muscles
         </span>
-        <div className="flex items-center gap-2.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
-          <span className="inline-flex items-center gap-1">
+        <div className="flex items-center gap-2.5 text-[10px] font-medium text-slate-600 dark:text-slate-300 shrink-0">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
             <span
-              className="h-2.5 w-2.5 rounded-full inline-block"
+              className="h-2.5 w-2.5 rounded-full inline-block shrink-0"
               style={{ backgroundColor: palette.primaryFill }}
             />
             Primary
           </span>
           {uniqueSecondary.length > 0 && (
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <span
-                className="h-2.5 w-2.5 rounded-full inline-block border border-emerald-500"
+                className="h-2.5 w-2.5 rounded-full inline-block border border-emerald-500 shrink-0"
                 style={{ backgroundColor: palette.secondaryFill }}
               />
               Secondary
@@ -303,24 +305,26 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
       </div>
 
       {/* Muscle badges */}
-      <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-        {primaryMuscles.map((m) => (
-          <span
-            key={`p-${m}`}
-            className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-600 text-white font-semibold"
-          >
-            {TARGET_MUSCLE_LABELS[m]}
-          </span>
-        ))}
-        {uniqueSecondary.map((m) => (
-          <span
-            key={`s-${m}`}
-            className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-200 font-medium"
-          >
-            {TARGET_MUSCLE_LABELS[m]}
-          </span>
-        ))}
-      </div>
+      {showBadges && (
+        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+          {primaryMuscles.map((m) => (
+            <span
+              key={`p-${m}`}
+              className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-600 text-white font-semibold"
+            >
+              {TARGET_MUSCLE_LABELS[m]}
+            </span>
+          ))}
+          {uniqueSecondary.map((m) => (
+            <span
+              key={`s-${m}`}
+              className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-200 font-medium"
+            >
+              {TARGET_MUSCLE_LABELS[m]}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

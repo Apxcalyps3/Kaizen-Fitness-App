@@ -11,23 +11,31 @@ import { CURATED_PROGRAMS } from '../data/programs';
 import { detectNewPRs, evaluateAchievements } from '../data/achievements';
 import type {
   AppSettings,
+  BloodPressureLog,
   BodyProfile,
   CalorieLogEntry,
+  ConnectedAppState,
+  ConnectedAppSyncMethod,
+  CyclingEntry,
   Difficulty,
   Equipment,
   Exercise,
   ExercisePR,
   FitnessState,
+  HeartRateLog,
   MuscleGroup,
   OutdoorRoute,
   PlannedExercise,
   ProgramEnrollment,
   SavedMeal,
+  SleepLog,
   StepEntry,
   StepSource,
   TargetMuscle,
   TrainingStyle,
   UnlockedAchievement,
+  VitalLog,
+  WaterLogEntry,
   WeightEntry,
   WorkoutLog,
   WorkoutPlan,
@@ -35,7 +43,14 @@ import type {
   WorkoutRoutine,
 } from '../types/workout';
 import { generateId } from '../utils/feedback';
+import { calculateSleepDurationMinutes } from '../utils/healthVitals';
 import { calculateAgeFromBirthDate, calculateBmi } from '../utils/nutrition';
+import type {
+  HealthConnectBloodPressureEntry,
+  HealthConnectHeartRateEntry,
+  HealthConnectHrvEntry,
+  HealthConnectSleepSession,
+} from '../utils/healthConnect';
 
 export const STORAGE_KEY = 'kaizen_fitness_v1';
 export const AUTO_BACKUP_STORAGE_KEY = 'kaizen_fitness_autobackup_v1';
@@ -147,7 +162,7 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
   return hydrated;
 }
 
-function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exercises' | 'plans' | 'logs' | 'settings'>): FitnessState {
+export function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exercises' | 'plans' | 'logs' | 'settings'>): FitnessState {
   const weightEntries = Array.isArray(candidate.weightEntries)
     ? [...candidate.weightEntries].sort((a, b) => b.date.localeCompare(a.date))
     : [];
@@ -295,6 +310,25 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
       hhmmRegex.test(rawSettings.dailyCheckInTime)
         ? rawSettings.dailyCheckInTime
         : DEFAULT_SETTINGS.dailyCheckInTime,
+    sleepReminderEnabled:
+      typeof rawSettings.sleepReminderEnabled === 'boolean'
+        ? rawSettings.sleepReminderEnabled
+        : DEFAULT_SETTINGS.sleepReminderEnabled,
+    sleepReminderTime:
+      typeof rawSettings.sleepReminderTime === 'string' &&
+      hhmmRegex.test(rawSettings.sleepReminderTime)
+        ? rawSettings.sleepReminderTime
+        : DEFAULT_SETTINGS.sleepReminderTime,
+    sleepTargetHours:
+      typeof rawSettings.sleepTargetHours === 'number' &&
+      Number.isFinite(rawSettings.sleepTargetHours)
+        ? Math.max(4, Math.min(12, rawSettings.sleepTargetHours))
+        : DEFAULT_SETTINGS.sleepTargetHours,
+    dailyCyclingGoalKm:
+      typeof rawSettings.dailyCyclingGoalKm === 'number' &&
+      Number.isFinite(rawSettings.dailyCyclingGoalKm)
+        ? Math.max(1, Math.min(500, rawSettings.dailyCyclingGoalKm))
+        : DEFAULT_SETTINGS.dailyCyclingGoalKm,
     healthConnectAutoSync:
       typeof rawSettings.healthConnectAutoSync === 'boolean'
         ? rawSettings.healthConnectAutoSync
@@ -346,6 +380,84 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
       )
     : [];
 
+  const seenAchievementIds: string[] = Array.isArray(candidate.seenAchievementIds)
+    ? candidate.seenAchievementIds.filter((id): id is string => typeof id === 'string')
+    : [];
+
+  const cyclingEntries: CyclingEntry[] = Array.isArray(candidate.cyclingEntries)
+    ? candidate.cyclingEntries
+        .filter(
+          (e): e is CyclingEntry =>
+            Boolean(e) &&
+            typeof e.date === 'string' &&
+            typeof e.distanceKm === 'number' &&
+            Number.isFinite(e.distanceKm)
+        )
+        .map((e): CyclingEntry => ({
+          date: e.date,
+          distanceKm: Math.max(0, Math.round(e.distanceKm * 100) / 100),
+          durationMinutes: Math.max(0, Math.round((e.durationMinutes ?? 0) * 10) / 10),
+          avgSpeedKmh: Math.max(0, Math.round((e.avgSpeedKmh ?? 0) * 10) / 10),
+          caloriesBurned: Math.max(0, Math.round(e.caloriesBurned ?? 0)),
+          source: e.source === 'gps' ? 'gps' : 'manual',
+          updatedAt:
+            typeof e.updatedAt === 'string' ? e.updatedAt : new Date().toISOString(),
+        }))
+        .sort((a, b) => b.date.localeCompare(a.date))
+    : [];
+
+  const bloodPressureLogs: BloodPressureLog[] = Array.isArray(
+    candidate.bloodPressureLogs
+  )
+    ? candidate.bloodPressureLogs.filter(
+        (l): l is BloodPressureLog =>
+          Boolean(l) &&
+          typeof l.id === 'string' &&
+          typeof l.systolic === 'number' &&
+          typeof l.diastolic === 'number'
+      )
+    : [];
+
+  const heartRateLogs: HeartRateLog[] = Array.isArray(candidate.heartRateLogs)
+    ? candidate.heartRateLogs.filter(
+        (l): l is HeartRateLog =>
+          Boolean(l) && typeof l.id === 'string' && typeof l.bpm === 'number'
+      )
+    : [];
+
+  const sleepLogs: SleepLog[] = Array.isArray(candidate.sleepLogs)
+    ? candidate.sleepLogs.filter(
+        (l): l is SleepLog =>
+          Boolean(l) &&
+          typeof l.id === 'string' &&
+          typeof l.bedTime === 'string' &&
+          typeof l.wakeTime === 'string'
+      )
+    : [];
+
+  const vitalLogs: VitalLog[] = Array.isArray(candidate.vitalLogs)
+    ? candidate.vitalLogs.filter(
+        (l): l is VitalLog => Boolean(l) && typeof l.id === 'string'
+      )
+    : [];
+
+  const waterLogs: WaterLogEntry[] = Array.isArray(candidate.waterLogs)
+    ? candidate.waterLogs
+        .filter(
+          (w): w is WaterLogEntry =>
+            Boolean(w) &&
+            typeof w.date === 'string' &&
+            typeof w.amountMl === 'number' &&
+            Number.isFinite(w.amountMl)
+        )
+        .map((w) => ({
+          date: w.date,
+          amountMl: Math.max(0, Math.round(w.amountMl)),
+          updatedAt:
+            typeof w.updatedAt === 'string' ? w.updatedAt : new Date().toISOString(),
+        }))
+    : [];
+
   const routines: WorkoutRoutine[] = Array.isArray(candidate.routines)
     ? candidate.routines
         .filter(
@@ -363,6 +475,24 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
         }))
     : [];
 
+  const connectedApps: Record<string, ConnectedAppState> = {};
+  if (candidate.connectedApps && typeof candidate.connectedApps === 'object') {
+    for (const [appId, entry] of Object.entries(candidate.connectedApps)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const e = entry as Partial<ConnectedAppState>;
+      if (typeof e.enabled !== 'boolean') continue;
+      const syncMethod: ConnectedAppSyncMethod =
+        e.syncMethod === 'file_export' || e.syncMethod === 'csv_import'
+          ? e.syncMethod
+          : 'health_connect';
+      connectedApps[appId] = {
+        enabled: e.enabled,
+        syncMethod,
+        ...(typeof e.lastSyncedAt === 'string' ? { lastSyncedAt: e.lastSyncedAt } : {}),
+      };
+    }
+  }
+
   return {
     exercises: hydrateExercises(candidate.exercises),
     plans,
@@ -374,9 +504,17 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
     savedMeals,
     calorieLogs,
     stepEntries,
+    cyclingEntries,
     outdoorRoutes,
+    bloodPressureLogs,
+    heartRateLogs,
+    sleepLogs,
+    vitalLogs,
+    waterLogs,
+    connectedApps,
     exercisePRs,
     unlockedAchievements,
+    seenAchievementIds,
     favoriteExerciseIds,
     activeProgram,
     customPrograms,
@@ -405,9 +543,17 @@ function createInitialState(): FitnessState {
     savedMeals: STARTER_MEALS.map((m) => ({ ...m })),
     calorieLogs: [],
     stepEntries: [],
+    cyclingEntries: [],
     outdoorRoutes: [],
+    bloodPressureLogs: [],
+    heartRateLogs: [],
+    sleepLogs: [],
+    vitalLogs: [],
+    waterLogs: [],
+    connectedApps: {},
     exercisePRs: {},
     unlockedAchievements: [],
+    seenAchievementIds: [],
     favoriteExerciseIds: [],
     activeProgram: null,
     customPrograms: [],
@@ -482,9 +628,17 @@ export interface FitnessContextValue {
   savedMeals: SavedMeal[];
   calorieLogs: CalorieLogEntry[];
   stepEntries: StepEntry[];
+  cyclingEntries: CyclingEntry[];
   outdoorRoutes: OutdoorRoute[];
+  bloodPressureLogs: BloodPressureLog[];
+  heartRateLogs: HeartRateLog[];
+  sleepLogs: SleepLog[];
+  vitalLogs: VitalLog[];
+  waterLogs: WaterLogEntry[];
+  connectedApps: Record<string, ConnectedAppState>;
   exercisePRs: Record<string, ExercisePR>;
   unlockedAchievements: UnlockedAchievement[];
+  seenAchievementIds: string[];
   favoriteExerciseIds: string[];
   programs: WorkoutProgram[];
   customPrograms: WorkoutProgram[];
@@ -503,6 +657,36 @@ export interface FitnessContextValue {
   deleteRoutine: (id: string) => void;
   toggleRoutineActive: (id: string) => void;
   addExerciseToPlan: (planId: string, exerciseId: string) => void;
+  swapPlanExercise: (
+    planId: string,
+    plannedExerciseId: string,
+    newExerciseId: string
+  ) => void;
+  markAchievementsSeen: () => void;
+  logCycling: (
+    date: string,
+    distanceKm: number,
+    durationMinutes: number,
+    source?: 'gps' | 'manual'
+  ) => void;
+  addCyclingDistance: (
+    date: string,
+    deltaKm: number,
+    deltaMinutes?: number
+  ) => void;
+  deleteCyclingEntry: (date: string) => void;
+  addBloodPressureLog: (input: Omit<BloodPressureLog, 'id'>) => BloodPressureLog;
+  deleteBloodPressureLog: (id: string) => void;
+  addHeartRateLog: (input: Omit<HeartRateLog, 'id'>) => HeartRateLog;
+  deleteHeartRateLog: (id: string) => void;
+  addSleepLog: (
+    input: Omit<SleepLog, 'id' | 'durationMinutes'> & { durationMinutes?: number }
+  ) => SleepLog;
+  deleteSleepLog: (id: string) => void;
+  addVitalLog: (input: Omit<VitalLog, 'id'>) => VitalLog;
+  deleteVitalLog: (id: string) => void;
+  addWaterIntake: (date: string, deltaMl: number) => void;
+  setWaterIntake: (date: string, amountMl: number) => void;
   addOutdoorRoute: (route: Omit<OutdoorRoute, 'id'>) => OutdoorRoute;
   deleteOutdoorRoute: (id: string) => void;
   startProgram: (programId: string) => void;
@@ -549,6 +733,21 @@ export interface FitnessContextValue {
       fat?: number;
     }[]
   ) => number;
+  syncHealthConnectSleep: (sessions: HealthConnectSleepSession[]) => number;
+  syncHealthConnectHeartRate: (entries: HealthConnectHeartRateEntry[]) => number;
+  syncHealthConnectHrv: (entries: HealthConnectHrvEntry[]) => number;
+  syncHealthConnectBloodPressure: (entries: HealthConnectBloodPressureEntry[]) => number;
+  toggleConnectedApp: (
+    appId: string,
+    enabled: boolean,
+    syncMethod?: ConnectedAppSyncMethod
+  ) => void;
+  markAppSynced: (
+    appId: string,
+    syncMethod?: ConnectedAppSyncMethod,
+    syncedAt?: string
+  ) => void;
+  importWorkoutLogs: (newLogs: WorkoutLog[]) => number;
   exportData: () => string;
   importData: (jsonString: string) => { ok: boolean; error?: string };
   resetData: () => void;
@@ -1020,6 +1219,266 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return saved;
   }, []);
 
+  const swapPlanExercise = useCallback(
+    (planId: string, plannedExerciseId: string, newExerciseId: string) => {
+      setState((prev) => ({
+        ...prev,
+        plans: prev.plans.map((plan) => {
+          if (plan.id !== planId) return plan;
+          return {
+            ...plan,
+            exercises: plan.exercises.map((pe) =>
+              pe.id === plannedExerciseId
+                ? { ...pe, exerciseId: newExerciseId }
+                : pe
+            ),
+            updatedAt: new Date().toISOString(),
+          };
+        }),
+      }));
+    },
+    []
+  );
+
+  const markAchievementsSeen = useCallback(() => {
+    setState((prev) => {
+      const nextSet = new Set([
+        ...prev.seenAchievementIds,
+        ...prev.unlockedAchievements.map((u) => u.id),
+      ]);
+      if (nextSet.size === prev.seenAchievementIds.length) return prev;
+      return {
+        ...prev,
+        seenAchievementIds: Array.from(nextSet),
+      };
+    });
+  }, []);
+
+  const logCycling = useCallback(
+    (
+      date: string,
+      distanceKm: number,
+      durationMinutes: number,
+      source: 'gps' | 'manual' = 'manual'
+    ) => {
+      const safeDist = Math.max(0, Math.round(distanceKm * 100) / 100);
+      const safeDur = Math.max(0, Math.round(durationMinutes * 10) / 10);
+      const avgSpeedKmh =
+        safeDur > 0 ? Math.round((safeDist / (safeDur / 60)) * 10) / 10 : 0;
+      setState((prev) => {
+        const latestWeightKg = prev.weightEntries[0]?.weightKg ?? 70;
+        const caloriesBurned = Math.round(safeDist * latestWeightKg * 0.42);
+        const now = new Date().toISOString();
+        const existingIdx = prev.cyclingEntries.findIndex((e) => e.date === date);
+        const nextEntry: CyclingEntry = {
+          date,
+          distanceKm: safeDist,
+          durationMinutes: safeDur,
+          avgSpeedKmh,
+          caloriesBurned,
+          source,
+          updatedAt: now,
+        };
+        const nextEntries =
+          existingIdx >= 0
+            ? prev.cyclingEntries.map((e, i) => (i === existingIdx ? nextEntry : e))
+            : [nextEntry, ...prev.cyclingEntries].sort((a, b) =>
+                b.date.localeCompare(a.date)
+              );
+        return { ...prev, cyclingEntries: nextEntries };
+      });
+    },
+    []
+  );
+
+  const addCyclingDistance = useCallback(
+    (date: string, deltaKm: number, deltaMinutes?: number) => {
+      setState((prev) => {
+        const existing = prev.cyclingEntries.find((e) => e.date === date);
+        const addDist = Math.max(0, deltaKm);
+        const nextDist = Math.round(((existing?.distanceKm ?? 0) + addDist) * 100) / 100;
+        const estMinutes =
+          typeof deltaMinutes === 'number' && Number.isFinite(deltaMinutes)
+            ? Math.max(0, deltaMinutes)
+            : Math.round((addDist / 16) * 60);
+        const nextDur =
+          Math.round(((existing?.durationMinutes ?? 0) + estMinutes) * 10) / 10;
+        const avgSpeedKmh =
+          nextDur > 0 ? Math.round((nextDist / (nextDur / 60)) * 10) / 10 : 0;
+        const latestWeightKg = prev.weightEntries[0]?.weightKg ?? 70;
+        const caloriesBurned = Math.round(nextDist * latestWeightKg * 0.42);
+        const nextEntry: CyclingEntry = {
+          date,
+          distanceKm: nextDist,
+          durationMinutes: nextDur,
+          avgSpeedKmh,
+          caloriesBurned,
+          source: existing?.source ?? 'manual',
+          updatedAt: new Date().toISOString(),
+        };
+        const nextEntries = existing
+          ? prev.cyclingEntries.map((e) => (e.date === date ? nextEntry : e))
+          : [nextEntry, ...prev.cyclingEntries].sort((a, b) =>
+              b.date.localeCompare(a.date)
+            );
+        return { ...prev, cyclingEntries: nextEntries };
+      });
+    },
+    []
+  );
+
+  const deleteCyclingEntry = useCallback((date: string) => {
+    setState((prev) => ({
+      ...prev,
+      cyclingEntries: prev.cyclingEntries.filter((e) => e.date !== date),
+    }));
+  }, []);
+
+  const addBloodPressureLog = useCallback(
+    (input: Omit<BloodPressureLog, 'id'>): BloodPressureLog => {
+      const saved: BloodPressureLog = {
+        ...input,
+        id: generateId('bp'),
+        systolic: Math.round(input.systolic),
+        diastolic: Math.round(input.diastolic),
+        pulseBpm:
+          typeof input.pulseBpm === 'number' && Number.isFinite(input.pulseBpm)
+            ? Math.round(input.pulseBpm)
+            : undefined,
+      };
+      setState((prev) => ({
+        ...prev,
+        bloodPressureLogs: [saved, ...prev.bloodPressureLogs].sort((a, b) =>
+          `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`)
+        ),
+      }));
+      return saved;
+    },
+    []
+  );
+
+  const deleteBloodPressureLog = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      bloodPressureLogs: prev.bloodPressureLogs.filter((l) => l.id !== id),
+    }));
+  }, []);
+
+  const addHeartRateLog = useCallback(
+    (input: Omit<HeartRateLog, 'id'>): HeartRateLog => {
+      const saved: HeartRateLog = {
+        ...input,
+        id: generateId('hr'),
+        bpm: Math.round(input.bpm),
+      };
+      setState((prev) => ({
+        ...prev,
+        heartRateLogs: [saved, ...prev.heartRateLogs].sort((a, b) =>
+          `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`)
+        ),
+      }));
+      return saved;
+    },
+    []
+  );
+
+  const deleteHeartRateLog = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      heartRateLogs: prev.heartRateLogs.filter((l) => l.id !== id),
+    }));
+  }, []);
+
+  const addSleepLog = useCallback(
+    (
+      input: Omit<SleepLog, 'id' | 'durationMinutes'> & {
+        durationMinutes?: number;
+      }
+    ): SleepLog => {
+      const durationMinutes =
+        typeof input.durationMinutes === 'number' && input.durationMinutes > 0
+          ? Math.round(input.durationMinutes)
+          : calculateSleepDurationMinutes(input.bedTime, input.wakeTime);
+      const saved: SleepLog = {
+        id: generateId('sleep'),
+        date: input.date,
+        bedTime: input.bedTime,
+        wakeTime: input.wakeTime,
+        durationMinutes,
+        quality: input.quality,
+        note: input.note?.trim() || undefined,
+      };
+      setState((prev) => ({
+        ...prev,
+        sleepLogs: [saved, ...prev.sleepLogs].sort((a, b) =>
+          b.date.localeCompare(a.date)
+        ),
+      }));
+      return saved;
+    },
+    []
+  );
+
+  const deleteSleepLog = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      sleepLogs: prev.sleepLogs.filter((l) => l.id !== id),
+    }));
+  }, []);
+
+  const addVitalLog = useCallback((input: Omit<VitalLog, 'id'>): VitalLog => {
+    const saved: VitalLog = {
+      ...input,
+      id: generateId('vital'),
+    };
+    setState((prev) => ({
+      ...prev,
+      vitalLogs: [saved, ...prev.vitalLogs].sort((a, b) =>
+        `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`)
+      ),
+    }));
+    return saved;
+  }, []);
+
+  const deleteVitalLog = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      vitalLogs: prev.vitalLogs.filter((l) => l.id !== id),
+    }));
+  }, []);
+
+  const addWaterIntake = useCallback((date: string, deltaMl: number) => {
+    setState((prev) => {
+      const existing = prev.waterLogs.find((w) => w.date === date);
+      const nextAmt = Math.max(0, Math.round((existing?.amountMl ?? 0) + deltaMl));
+      const entry: WaterLogEntry = {
+        date,
+        amountMl: nextAmt,
+        updatedAt: new Date().toISOString(),
+      };
+      const waterLogs = existing
+        ? prev.waterLogs.map((w) => (w.date === date ? entry : w))
+        : [entry, ...prev.waterLogs];
+      return { ...prev, waterLogs };
+    });
+  }, []);
+
+  const setWaterIntake = useCallback((date: string, amountMl: number) => {
+    const safe = Math.max(0, Math.round(amountMl));
+    setState((prev) => {
+      const existing = prev.waterLogs.find((w) => w.date === date);
+      const entry: WaterLogEntry = {
+        date,
+        amountMl: safe,
+        updatedAt: new Date().toISOString(),
+      };
+      const waterLogs = existing
+        ? prev.waterLogs.map((w) => (w.date === date ? entry : w))
+        : [entry, ...prev.waterLogs];
+      return { ...prev, waterLogs };
+    });
+  }, []);
+
   const addOutdoorRoute = useCallback(
     (route: Omit<OutdoorRoute, 'id'>): OutdoorRoute => {
       const saved: OutdoorRoute = {
@@ -1028,6 +1487,33 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
       setState((prev) => {
         const nextRoutes = [saved, ...prev.outdoorRoutes];
+        let nextCyclingEntries = prev.cyclingEntries;
+        if (saved.activityType === 'cycle' && saved.distanceKm > 0) {
+          const dateKey = saved.completedAt.slice(0, 10);
+          const existing = prev.cyclingEntries.find((e) => e.date === dateKey);
+          const addDurMin = Math.round((saved.durationSeconds / 60) * 10) / 10;
+          const totalDist =
+            Math.round(((existing?.distanceKm ?? 0) + saved.distanceKm) * 100) /
+            100;
+          const totalDur =
+            Math.round(((existing?.durationMinutes ?? 0) + addDurMin) * 10) / 10;
+          const avgSpeedKmh =
+            totalDur > 0 ? Math.round((totalDist / (totalDur / 60)) * 10) / 10 : 0;
+          const merged: CyclingEntry = {
+            date: dateKey,
+            distanceKm: totalDist,
+            durationMinutes: totalDur,
+            avgSpeedKmh,
+            caloriesBurned: (existing?.caloriesBurned ?? 0) + saved.caloriesBurned,
+            source: 'gps',
+            updatedAt: new Date().toISOString(),
+          };
+          nextCyclingEntries = existing
+            ? prev.cyclingEntries.map((e) => (e.date === dateKey ? merged : e))
+            : [merged, ...prev.cyclingEntries].sort((a, b) =>
+                b.date.localeCompare(a.date)
+              );
+        }
         const { unlocked } = evaluateAchievements(
           {
             logs: prev.logs,
@@ -1041,6 +1527,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return {
           ...prev,
           outdoorRoutes: nextRoutes,
+          cyclingEntries: nextCyclingEntries,
           unlockedAchievements: unlocked,
         };
       });
@@ -1517,6 +2004,284 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
+  const syncHealthConnectSleep = useCallback(
+    (sessions: HealthConnectSleepSession[]): number => {
+      if (!Array.isArray(sessions) || sessions.length === 0) return 0;
+      let changed = 0;
+      setState((prev) => {
+        const next = [...prev.sleepLogs];
+        const manualDates = new Set(
+          prev.sleepLogs.filter((s) => !s.id.startsWith('hc-sleep-')).map((s) => s.date)
+        );
+        const indexById = new Map(next.map((s, i) => [s.id, i]));
+
+        for (const s of sessions) {
+          if (!s || typeof s.date !== 'string' || manualDates.has(s.date)) continue;
+          const id = `hc-sleep-${s.date}`;
+          const durationMinutes =
+            s.durationMinutes > 0
+              ? Math.round(s.durationMinutes)
+              : calculateSleepDurationMinutes(s.bedTime, s.wakeTime);
+          const quality: 1 | 2 | 3 | 4 | 5 = s.quality ?? 3;
+          const existingIdx = indexById.get(id);
+          if (existingIdx !== undefined) {
+            const cur = next[existingIdx];
+            if (
+              cur.durationMinutes !== durationMinutes ||
+              cur.bedTime !== s.bedTime ||
+              cur.wakeTime !== s.wakeTime
+            ) {
+              next[existingIdx] = {
+                ...cur,
+                bedTime: s.bedTime,
+                wakeTime: s.wakeTime,
+                durationMinutes,
+                quality,
+              };
+              changed += 1;
+            }
+          } else {
+            next.push({
+              id,
+              date: s.date,
+              bedTime: s.bedTime,
+              wakeTime: s.wakeTime,
+              durationMinutes,
+              quality,
+              note: 'Synced from Health Connect',
+            });
+            indexById.set(id, next.length - 1);
+            changed += 1;
+          }
+        }
+        if (changed === 0) return prev;
+        next.sort((a, b) => b.date.localeCompare(a.date));
+        return { ...prev, sleepLogs: next };
+      });
+      return changed;
+    },
+    []
+  );
+
+  const syncHealthConnectHeartRate = useCallback(
+    (entries: HealthConnectHeartRateEntry[]): number => {
+      if (!Array.isArray(entries) || entries.length === 0) return 0;
+      let changed = 0;
+      setState((prev) => {
+        const next = [...prev.heartRateLogs];
+        const indexById = new Map(next.map((e, i) => [e.id, i]));
+        for (const entry of entries) {
+          if (!entry || typeof entry.date !== 'string' || typeof entry.time !== 'string') continue;
+          const bpm = Math.round(entry.bpm);
+          if (!Number.isFinite(bpm) || bpm < 25 || bpm > 250) continue;
+          const id = `hc-hr-${entry.date}-${entry.time}`;
+          const existingIdx = indexById.get(id);
+          if (existingIdx !== undefined) {
+            if (next[existingIdx].bpm !== bpm) {
+              next[existingIdx] = { ...next[existingIdx], bpm };
+              changed += 1;
+            }
+          } else {
+            next.push({
+              id,
+              date: entry.date,
+              time: entry.time,
+              bpm,
+              context: entry.context ?? 'resting',
+              note: 'Synced from Health Connect',
+            });
+            indexById.set(id, next.length - 1);
+            changed += 1;
+          }
+        }
+        if (changed === 0) return prev;
+        next.sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+        return { ...prev, heartRateLogs: next };
+      });
+      return changed;
+    },
+    []
+  );
+
+  const syncHealthConnectHrv = useCallback(
+    (entries: HealthConnectHrvEntry[]): number => {
+      if (!Array.isArray(entries) || entries.length === 0) return 0;
+      let changed = 0;
+      setState((prev) => {
+        const next = [...prev.vitalLogs];
+        const indexById = new Map(next.map((v, i) => [v.id, i]));
+        for (const entry of entries) {
+          if (!entry || typeof entry.date !== 'string') continue;
+          const hrvMs = Math.round(entry.hrvMs);
+          if (!Number.isFinite(hrvMs) || hrvMs < 5 || hrvMs > 300) continue;
+          const id = `hc-hrv-${entry.date}`;
+          const existingIdx = indexById.get(id);
+          if (existingIdx !== undefined) {
+            if (next[existingIdx].hrvMs !== hrvMs) {
+              next[existingIdx] = { ...next[existingIdx], hrvMs };
+              changed += 1;
+            }
+          } else {
+            next.push({
+              id,
+              date: entry.date,
+              time: entry.time || '06:30',
+              hrvMs,
+              note: 'Synced from Health Connect',
+            });
+            indexById.set(id, next.length - 1);
+            changed += 1;
+          }
+        }
+        if (changed === 0) return prev;
+        next.sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+        return { ...prev, vitalLogs: next };
+      });
+      return changed;
+    },
+    []
+  );
+
+  const syncHealthConnectBloodPressure = useCallback(
+    (entries: HealthConnectBloodPressureEntry[]): number => {
+      if (!Array.isArray(entries) || entries.length === 0) return 0;
+      let changed = 0;
+      setState((prev) => {
+        const next = [...prev.bloodPressureLogs];
+        const indexById = new Map(next.map((b, i) => [b.id, i]));
+        for (const entry of entries) {
+          if (!entry || typeof entry.date !== 'string' || typeof entry.time !== 'string') continue;
+          const systolic = Math.round(entry.systolic);
+          const diastolic = Math.round(entry.diastolic);
+          if (!Number.isFinite(systolic) || !Number.isFinite(diastolic)) continue;
+          const id = `hc-bp-${entry.date}-${entry.time}`;
+          const existingIdx = indexById.get(id);
+          if (existingIdx !== undefined) {
+            if (
+              next[existingIdx].systolic !== systolic ||
+              next[existingIdx].diastolic !== diastolic
+            ) {
+              next[existingIdx] = {
+                ...next[existingIdx],
+                systolic,
+                diastolic,
+                pulseBpm: entry.pulseBpm,
+              };
+              changed += 1;
+            }
+          } else {
+            next.push({
+              id,
+              date: entry.date,
+              time: entry.time,
+              systolic,
+              diastolic,
+              pulseBpm: entry.pulseBpm,
+              note: 'Synced from Health Connect',
+            });
+            indexById.set(id, next.length - 1);
+            changed += 1;
+          }
+        }
+        if (changed === 0) return prev;
+        next.sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+        return { ...prev, bloodPressureLogs: next };
+      });
+      return changed;
+    },
+    []
+  );
+
+  const toggleConnectedApp = useCallback(
+    (appId: string, enabled: boolean, syncMethod: ConnectedAppSyncMethod = 'health_connect') => {
+      setState((prev) => {
+        const existing = prev.connectedApps[appId];
+        return {
+          ...prev,
+          connectedApps: {
+            ...prev.connectedApps,
+            [appId]: {
+              enabled,
+              syncMethod: existing?.syncMethod ?? syncMethod,
+              ...(existing?.lastSyncedAt ? { lastSyncedAt: existing.lastSyncedAt } : {}),
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const markAppSynced = useCallback(
+    (
+      appId: string,
+      syncMethod: ConnectedAppSyncMethod = 'health_connect',
+      syncedAt = new Date().toISOString()
+    ) => {
+      setState((prev) => {
+        const existing = prev.connectedApps[appId];
+        return {
+          ...prev,
+          connectedApps: {
+            ...prev.connectedApps,
+            [appId]: {
+              enabled: existing?.enabled ?? true,
+              syncMethod: existing?.syncMethod ?? syncMethod,
+              lastSyncedAt: syncedAt,
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const importWorkoutLogs = useCallback((newLogs: WorkoutLog[]): number => {
+    if (!Array.isArray(newLogs) || newLogs.length === 0) return 0;
+    let addedCount = 0;
+    setState((prev) => {
+      const existingIds = new Set(prev.logs.map((l) => l.id));
+      const existingKeys = new Set(
+        prev.logs.map((l) => `${l.planName.toLowerCase()}|${l.startedAt.slice(0, 16)}`)
+      );
+      const uniqueNew = newLogs.filter((l) => {
+        if (!l || typeof l.id !== 'string') return false;
+        const key = `${l.planName.toLowerCase()}|${l.startedAt.slice(0, 16)}`;
+        if (existingIds.has(l.id) || existingKeys.has(key)) return false;
+        existingIds.add(l.id);
+        existingKeys.add(key);
+        return true;
+      });
+      if (uniqueNew.length === 0) return prev;
+      addedCount = uniqueNew.length;
+
+      const nextLogs = [...uniqueNew, ...prev.logs].sort((a, b) =>
+        b.completedAt.localeCompare(a.completedAt)
+      );
+      let updatedPRs = prev.exercisePRs;
+      for (const log of uniqueNew) {
+        updatedPRs = detectNewPRs(log, updatedPRs).updatedPRs;
+      }
+      const { unlocked } = evaluateAchievements(
+        {
+          logs: nextLogs,
+          stepEntries: prev.stepEntries,
+          outdoorRoutes: prev.outdoorRoutes,
+          calorieLogs: prev.calorieLogs,
+          exercisePRs: updatedPRs,
+        },
+        prev.unlockedAchievements
+      );
+      return {
+        ...prev,
+        logs: nextLogs,
+        exercisePRs: updatedPRs,
+        unlockedAchievements: unlocked,
+      };
+    });
+    return addedCount;
+  }, []);
+
   const programs = useMemo(
     () => [...state.customPrograms, ...CURATED_PROGRAMS],
     [state.customPrograms]
@@ -1722,9 +2487,17 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savedMeals: state.savedMeals,
       calorieLogs: state.calorieLogs,
       stepEntries: state.stepEntries,
+      cyclingEntries: state.cyclingEntries,
       outdoorRoutes: state.outdoorRoutes,
+      bloodPressureLogs: state.bloodPressureLogs,
+      heartRateLogs: state.heartRateLogs,
+      sleepLogs: state.sleepLogs,
+      vitalLogs: state.vitalLogs,
+      waterLogs: state.waterLogs,
+      connectedApps: state.connectedApps,
       exercisePRs: state.exercisePRs,
       unlockedAchievements: state.unlockedAchievements,
+      seenAchievementIds: state.seenAchievementIds,
       favoriteExerciseIds: state.favoriteExerciseIds,
       programs,
       customPrograms: state.customPrograms,
@@ -1743,6 +2516,21 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       deleteRoutine,
       toggleRoutineActive,
       addExerciseToPlan,
+      swapPlanExercise,
+      markAchievementsSeen,
+      logCycling,
+      addCyclingDistance,
+      deleteCyclingEntry,
+      addBloodPressureLog,
+      deleteBloodPressureLog,
+      addHeartRateLog,
+      deleteHeartRateLog,
+      addSleepLog,
+      deleteSleepLog,
+      addVitalLog,
+      deleteVitalLog,
+      addWaterIntake,
+      setWaterIntake,
       addOutdoorRoute,
       deleteOutdoorRoute,
       startProgram,
@@ -1772,6 +2560,13 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       syncHealthConnectSteps,
       syncHealthConnectWeight,
       syncHealthConnectNutrition,
+      syncHealthConnectSleep,
+      syncHealthConnectHeartRate,
+      syncHealthConnectHrv,
+      syncHealthConnectBloodPressure,
+      toggleConnectedApp,
+      markAppSynced,
+      importWorkoutLogs,
       exportData,
       importData,
       resetData,
@@ -1796,6 +2591,21 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       deleteRoutine,
       toggleRoutineActive,
       addExerciseToPlan,
+      swapPlanExercise,
+      markAchievementsSeen,
+      logCycling,
+      addCyclingDistance,
+      deleteCyclingEntry,
+      addBloodPressureLog,
+      deleteBloodPressureLog,
+      addHeartRateLog,
+      deleteHeartRateLog,
+      addSleepLog,
+      deleteSleepLog,
+      addVitalLog,
+      deleteVitalLog,
+      addWaterIntake,
+      setWaterIntake,
       addOutdoorRoute,
       deleteOutdoorRoute,
       startProgram,
@@ -1825,6 +2635,13 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       syncHealthConnectSteps,
       syncHealthConnectWeight,
       syncHealthConnectNutrition,
+      syncHealthConnectSleep,
+      syncHealthConnectHeartRate,
+      syncHealthConnectHrv,
+      syncHealthConnectBloodPressure,
+      toggleConnectedApp,
+      markAppSynced,
+      importWorkoutLogs,
       exportData,
       importData,
       resetData,

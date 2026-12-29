@@ -1,10 +1,22 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { MusicAppOption } from '../types/workout';
 
+export interface NowPlayingInfo {
+  native: boolean;
+  hasPermission: boolean;
+  isPlaying: boolean;
+  title: string;
+  artist: string;
+  album: string;
+  sourceApp: string;
+}
+
 interface MediaControlPluginInterface {
   playPause(): Promise<void>;
   next(): Promise<void>;
   previous(): Promise<void>;
+  getNowPlaying(): Promise<Omit<NowPlayingInfo, 'native'>>;
+  openNotificationAccessSettings(): Promise<void>;
 }
 
 const MediaControl = registerPlugin<MediaControlPluginInterface>('MediaControl');
@@ -33,6 +45,52 @@ export function isNativeMediaControlAvailable(): boolean {
   }
 }
 
+export async function getNowPlaying(): Promise<NowPlayingInfo> {
+  if (!isNativeMediaControlAvailable()) {
+    return {
+      native: false,
+      hasPermission: false,
+      isPlaying: false,
+      title: '',
+      artist: '',
+      album: '',
+      sourceApp: '',
+    };
+  }
+  try {
+    const info = await MediaControl.getNowPlaying();
+    return {
+      native: true,
+      hasPermission: Boolean(info?.hasPermission),
+      isPlaying: Boolean(info?.isPlaying),
+      title: typeof info?.title === 'string' ? info.title : '',
+      artist: typeof info?.artist === 'string' ? info.artist : '',
+      album: typeof info?.album === 'string' ? info.album : '',
+      sourceApp: typeof info?.sourceApp === 'string' ? info.sourceApp : '',
+    };
+  } catch {
+    return {
+      native: true,
+      hasPermission: false,
+      isPlaying: false,
+      title: '',
+      artist: '',
+      album: '',
+      sourceApp: '',
+    };
+  }
+}
+
+export async function openNotificationAccessSettings(): Promise<boolean> {
+  if (!isNativeMediaControlAvailable()) return false;
+  try {
+    await MediaControl.openNotificationAccessSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function buildMusicLaunchUrl(
   app: MusicAppOption,
   playlistUrl?: string
@@ -40,7 +98,6 @@ export function buildMusicLaunchUrl(
   if (app === 'none') return null;
   const trimmed = (playlistUrl ?? '').trim();
   if (trimmed) {
-    // Allow valid http(s) or known native music schemes
     if (/^(https?:\/\/|spotify:|youtubemusic:|music:)/i.test(trimmed)) {
       return trimmed;
     }

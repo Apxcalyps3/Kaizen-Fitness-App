@@ -159,6 +159,7 @@ export const MuscleZoomModal: React.FC<MuscleZoomModalProps> = ({
               <MuscleDiagram
                 primaryMuscles={primaryMuscles}
                 secondaryMuscles={uniqueSecondary}
+                showBadges={false}
               />
             </div>
           </div>

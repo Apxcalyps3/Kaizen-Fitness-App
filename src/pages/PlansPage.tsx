@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
+  ArrowLeftRight,
   Calendar,
   CalendarRange,
   Check,
@@ -18,10 +19,16 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { ExercisePickerModal } from '../components/ExercisePickerModal';
 import { MuscleDiagram } from '../components/MuscleDiagram';
 import { MuscleZoomModal } from '../components/MuscleZoomModal';
-import { PlanGeneratorModal } from '../components/PlanGeneratorModal';
 import { ProgramDetailView } from '../components/ProgramDetailView';
+
+const PlanGeneratorModal = lazy(() =>
+  import('../components/PlanGeneratorModal').then((m) => ({
+    default: m.PlanGeneratorModal,
+  }))
+);
 import { buildProgramDayPlan, getProgramProgress } from '../data/programs';
 import { useFitnessStore } from '../store/useFitnessStore';
 import {
@@ -36,6 +43,9 @@ import {
   analyzePlanInsights,
   type PlanIntensity,
 } from '../utils/planInsights';
+import { getLocalDateKey } from '../utils/nutrition';
+import { evaluateConcurrentInterference } from '../utils/readinessGate';
+import { computeFractionalWeeklyVolume } from '../utils/workoutProgramming';
 import { summarizePlanFeatures } from '../utils/workoutStructure';
 
 function intensityBadgeClasses(intensity: PlanIntensity): string {
@@ -89,8 +99,27 @@ export const PlansPage: React.FC<PlansPageProps> = ({
     deleteCustomProgram,
     getExerciseById,
     getProgramById,
+    swapPlanExercise,
+    exercises,
     settings,
+    bodyProfile,
+    outdoorRoutes,
   } = useFitnessStore();
+
+  const todayKey = getLocalDateKey();
+  const todayRoutes = outdoorRoutes.filter((r) => r.completedAt.slice(0, 10) === todayKey);
+  const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const todayDayLabel = weekdayNames[new Date().getDay()];
+  const todayActivePlans = plans.filter(
+    (p) => p.isActive !== false && p.scheduledDays.includes(todayDayLabel)
+  );
+  const concurrentAlert = evaluateConcurrentInterference({
+    todayPlans: todayActivePlans,
+    todayRoutes,
+    bodyProfile,
+    difficulty: 'Intermediate',
+    getExerciseById,
+  });
 
   const [subTab, setSubTab] = useState<'plans' | 'routines' | 'programs'>(initialSubTab);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -113,9 +142,21 @@ export const PlansPage: React.FC<PlansPageProps> = ({
     useState<GeneratorOutputMode>('weekly_split');
   const [toast, setToast] = useState<string | null>(null);
   const [expandedRoutinePlanKeys, setExpandedRoutinePlanKeys] = useState<string[]>([]);
+  const [expandedPlanIds, setExpandedPlanIds] = useState<string[]>([]);
+  const [routineSwapTarget, setRoutineSwapTarget] = useState<{
+    planId: string;
+    plannedExerciseId: string;
+    currentExerciseId: string;
+    muscleGroup: NonNullable<ReturnType<typeof getExerciseById>>['muscleGroup'];
+  } | null>(null);
   const toggleRoutinePlanExpanded = (key: string) => {
     setExpandedRoutinePlanKeys((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+  const togglePlanExercisesExpanded = (planId: string) => {
+    setExpandedPlanIds((prev) =>
+      prev.includes(planId) ? prev.filter((id) => id !== planId) : [...prev, planId]
     );
   };
   const [zoomTarget, setZoomTarget] = useState<{
@@ -412,10 +453,15 @@ export const PlansPage: React.FC<PlansPageProps> = ({
             <div className="space-y-3">
               {plans.map((plan) => {
                 const totalSets = plan.exercises.reduce((sum, pe) => sum + pe.sets, 0);
-                const previewNames = plan.exercises
-                  .slice(0, 3)
-                  .map((pe) => getExerciseById(pe.exerciseId)?.name ?? 'Exercise');
                 const remainingCount = Math.max(0, plan.exercises.length - 3);
+                const isExercisesExpanded = expandedPlanIds.includes(plan.id);
+                const visibleExercises = isExercisesExpanded
+                  ? plan.exercises
+                  : plan.exercises.slice(0, 3);
+                const hasWarmupOrCooldown =
+                  Boolean(plan.warmupExercises?.length) ||
+                  Boolean(plan.cooldownExercises?.length);
+                const canToggleExercises = remainingCount > 0 || hasWarmupOrCooldown;
                 const isConfirmingDelete = confirmDeleteId === plan.id;
                 const features = summarizePlanFeatures(plan.exercises);
                 const isPlanActive = plan.isActive !== false;
@@ -653,27 +699,124 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                     )}
 
                     {plan.exercises.length > 0 && (
-                      <ul className="space-y-1 bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 rounded-xl p-2.5">
-                        {plan.exercises.slice(0, 3).map((pe, idx) => (
-                          <li
-                            key={pe.id}
-                            className="flex items-center justify-between text-xs gap-2"
-                          >
-                            <span className="text-slate-700 dark:text-slate-300 truncate">
-                              {previewNames[idx]}
-                            </span>
-                            <span className="text-slate-500 dark:text-slate-400 font-medium shrink-0">
-                              {pe.sets} × {pe.reps}
-                              {pe.weight !== undefined ? ` · ${pe.weight}${settings.weightUnit}` : ''}
-                            </span>
-                          </li>
-                        ))}
-                        {remainingCount > 0 && (
-                          <li className="text-[11px] text-slate-500 pt-0.5">
-                            +{remainingCount} more exercise{remainingCount > 1 ? 's' : ''}
-                          </li>
+                      <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 rounded-xl p-2.5 space-y-2">
+                        {isExercisesExpanded && Boolean(plan.warmupExercises?.length) && (
+                          <div className="space-y-1 pb-2 border-b border-slate-200/70 dark:border-slate-800/80">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+                              Warm-Up ({plan.warmupExercises!.length})
+                            </div>
+                            <ul className="space-y-1">
+                              {plan.warmupExercises!.map((pe) => {
+                                const ex = getExerciseById(pe.exerciseId);
+                                return (
+                                  <li
+                                    key={pe.id}
+                                    className="flex items-center justify-between text-xs gap-2"
+                                  >
+                                    <span className="text-slate-600 dark:text-slate-400 truncate">
+                                      {ex?.name ?? 'Unknown Exercise'}
+                                    </span>
+                                    <span className="text-slate-500 dark:text-slate-400 font-medium shrink-0 tabular-nums">
+                                      {pe.sets} × {pe.reps}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
                         )}
-                      </ul>
+
+                        <ul className="space-y-1.5">
+                          {visibleExercises.map((pe) => {
+                            const ex = getExerciseById(pe.exerciseId);
+                            return (
+                              <li
+                                key={pe.id}
+                                className="flex items-center justify-between text-xs gap-2"
+                              >
+                                <span className="text-slate-700 dark:text-slate-300 truncate min-w-0">
+                                  {ex?.name ?? 'Unknown Exercise'}
+                                </span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="text-slate-500 dark:text-slate-400 font-medium tabular-nums">
+                                    {pe.sets} × {pe.reps}
+                                    {pe.weight !== undefined ? ` · ${pe.weight}${settings.weightUnit}` : ''}
+                                  </span>
+                                  {isExercisesExpanded && ex && !selectMode && (
+                                    <button
+                                      type="button"
+                                      aria-label={`Swap ${ex.name}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setRoutineSwapTarget({
+                                          planId: plan.id,
+                                          plannedExerciseId: pe.id,
+                                          currentExerciseId: pe.exerciseId,
+                                          muscleGroup: ex.muscleGroup,
+                                        });
+                                      }}
+                                      className="h-6 w-6 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-kaizen-surface text-slate-500 dark:text-slate-400 hover:text-emerald-800 dark:hover:text-emerald-300 hover:border-emerald-500/40 flex items-center justify-center transition-colors"
+                                    >
+                                      <ArrowLeftRight className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+
+                        {isExercisesExpanded && Boolean(plan.cooldownExercises?.length) && (
+                          <div className="space-y-1 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+                              Cool-Down ({plan.cooldownExercises!.length})
+                            </div>
+                            <ul className="space-y-1">
+                              {plan.cooldownExercises!.map((pe) => {
+                                const ex = getExerciseById(pe.exerciseId);
+                                return (
+                                  <li
+                                    key={pe.id}
+                                    className="flex items-center justify-between text-xs gap-2"
+                                  >
+                                    <span className="text-slate-600 dark:text-slate-400 truncate">
+                                      {ex?.name ?? 'Unknown Exercise'}
+                                    </span>
+                                    <span className="text-slate-500 dark:text-slate-400 font-medium shrink-0 tabular-nums">
+                                      {pe.sets} × {pe.reps}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        )}
+
+                        {canToggleExercises && (
+                          <button
+                            type="button"
+                            aria-expanded={isExercisesExpanded}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              togglePlanExercisesExpanded(plan.id);
+                            }}
+                            className="w-full pt-1.5 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-center gap-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300 transition-colors"
+                          >
+                            <span>
+                              {isExercisesExpanded
+                                ? 'Show fewer exercises'
+                                : remainingCount > 0
+                                  ? `View all ${plan.exercises.length} exercises (+${remainingCount} more)`
+                                  : 'View warm-up & cool-down'}
+                            </span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                                isExercisesExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
                     )}
 
                     {isConfirmingDelete ? (
@@ -749,6 +892,21 @@ export const PlansPage: React.FC<PlansPageProps> = ({
       {/* ==================== ROUTINES SUB-TAB ==================== */}
       {subTab === 'routines' && (
         <div className="space-y-4">
+          {concurrentAlert.level !== 'none' && (
+            <div
+              role="alert"
+              className={`rounded-2xl border p-3 text-xs space-y-1 ${
+                concurrentAlert.level === 'red'
+                  ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/40 text-rose-900 dark:text-rose-200'
+                  : 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+              }`}
+            >
+              <div className="font-bold">{concurrentAlert.headline}</div>
+              <p className="text-[11px] leading-snug opacity-90">
+                {concurrentAlert.recommendation}
+              </p>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
@@ -990,6 +1148,39 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                       </div>
                     )}
 
+                    {groupedPlans.length > 0 && (
+                      <div className="rounded-xl bg-slate-50/80 dark:bg-kaizen-inset/70 border border-slate-200/80 dark:border-white/[0.06] p-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-bold text-slate-700 dark:text-slate-300">
+                            Weekly Fractional Sets
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400">
+                            1.0 direct · 0.5 indirect
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {computeFractionalWeeklyVolume(
+                            groupedPlans,
+                            getExerciseById,
+                            'Intermediate'
+                          ).map((mv) => (
+                            <span
+                              key={mv.muscleGroup}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${
+                                mv.status === 'high'
+                                  ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/35 text-amber-900 dark:text-amber-300'
+                                  : mv.status === 'low'
+                                    ? 'bg-white dark:bg-kaizen-surface border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                                    : 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
+                              }`}
+                            >
+                              {mv.muscleGroup} {mv.fractionalSets}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="space-y-1.5">
                       {groupedPlans.map((p) => {
                         const rowKey = `${routine.id}:${p.id}`;
@@ -1036,21 +1227,40 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                                     No exercises in this plan yet.
                                   </p>
                                 ) : (
-                                  <ul className="space-y-1">
-                                    {p.exercises.map((pe) => (
-                                      <li
-                                        key={pe.id}
-                                        className="flex items-center justify-between gap-2 text-[11px]"
-                                      >
-                                        <span className="text-slate-700 dark:text-slate-200 truncate">
-                                          {getExerciseById(pe.exerciseId)?.name ?? 'Exercise'}
-                                        </span>
-                                        <span className="text-slate-500 dark:text-slate-400 font-medium tabular-nums shrink-0">
-                                          {pe.sets} × {pe.reps}
-                                          {pe.weight !== undefined ? ` · ${pe.weight}${settings.weightUnit}` : ''}
-                                        </span>
-                                      </li>
-                                    ))}
+                                  <ul className="space-y-1.5">
+                                    {p.exercises.map((pe) => {
+                                      const exObj = getExerciseById(pe.exerciseId);
+                                      return (
+                                        <li
+                                          key={pe.id}
+                                          className="flex items-center justify-between gap-2 text-[11px]"
+                                        >
+                                          <span className="text-slate-700 dark:text-slate-200 truncate flex-1 min-w-0">
+                                            {exObj?.name ?? 'Exercise'}
+                                          </span>
+                                          <span className="text-slate-500 dark:text-slate-400 font-medium tabular-nums shrink-0">
+                                            {pe.sets} × {pe.reps}
+                                            {pe.weight !== undefined ? ` · ${pe.weight}${settings.weightUnit}` : ''}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            aria-label={`Swap ${exObj?.name ?? 'exercise'} in ${p.name}`}
+                                            title="Swap exercise"
+                                            onClick={() =>
+                                              setRoutineSwapTarget({
+                                                planId: p.id,
+                                                plannedExerciseId: pe.id,
+                                                currentExerciseId: pe.exerciseId,
+                                                muscleGroup: exObj?.muscleGroup ?? 'Chest',
+                                              })
+                                            }
+                                            className="h-6 w-6 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-kaizen-surface text-emerald-800 dark:text-emerald-300 flex items-center justify-center shrink-0 hover:border-emerald-500/50"
+                                          >
+                                            <ArrowLeftRight className="h-3 w-3" />
+                                          </button>
+                                        </li>
+                                      );
+                                    })}
                                   </ul>
                                 )}
                               </div>
@@ -1350,24 +1560,54 @@ export const PlansPage: React.FC<PlansPageProps> = ({
           </div>
         ))}
 
-      <PlanGeneratorModal
-        isOpen={generatorOpen}
-        defaultOutputMode={generatorDefaultMode}
-        onClose={() => setGeneratorOpen(false)}
-        onSavedWeeklySplit={(count) => {
-          handleSetSubTab('plans');
-          showToast(`Saved ${count} generated workout plan${count === 1 ? '' : 's'}!`);
-        }}
-        onSavedRoutine={(routineName, planCount) => {
-          handleSetSubTab('routines');
-          showToast(`Compiled ${planCount} plan${planCount === 1 ? '' : 's'} into "${routineName}"!`);
-        }}
-        onSavedProgram={(programId) => {
-          handleSetSubTab('programs');
-          handleSetOpenProgramId(programId);
-          showToast('Created & started your 30-Day Program!');
-        }}
-      />
+      <Suspense fallback={null}>
+        {generatorOpen && (
+          <PlanGeneratorModal
+            isOpen={generatorOpen}
+            defaultOutputMode={generatorDefaultMode}
+            onClose={() => setGeneratorOpen(false)}
+            onSavedWeeklySplit={(count) => {
+              handleSetSubTab('plans');
+              showToast(`Saved ${count} generated workout plan${count === 1 ? '' : 's'}!`);
+            }}
+            onSavedRoutine={(routineName, planCount) => {
+              handleSetSubTab('routines');
+              showToast(`Compiled ${planCount} plan${planCount === 1 ? '' : 's'} into "${routineName}"!`);
+            }}
+            onSavedProgram={(programId) => {
+              handleSetSubTab('programs');
+              handleSetOpenProgramId(programId);
+              showToast('Created & started your 30-Day Program!');
+            }}
+          />
+        )}
+      </Suspense>
+      {routineSwapTarget && (
+        <ExercisePickerModal
+          exercises={exercises}
+          alreadyAddedIds={
+            plans
+              .find((pl) => pl.id === routineSwapTarget.planId)
+              ?.exercises.map((e) => e.exerciseId) ?? []
+          }
+          swapMode={{
+            currentExerciseId: routineSwapTarget.currentExerciseId,
+            muscleGroup: routineSwapTarget.muscleGroup,
+          }}
+          onSwapSelect={(newExerciseId) => {
+            swapPlanExercise(
+              routineSwapTarget.planId,
+              routineSwapTarget.plannedExerciseId,
+              newExerciseId
+            );
+            const nextName = getExerciseById(newExerciseId)?.name ?? 'exercise';
+            showToast(`Swapped to ${nextName}.`);
+            setRoutineSwapTarget(null);
+          }}
+          onAdd={() => {}}
+          onClose={() => setRoutineSwapTarget(null)}
+        />
+      )}
       <MuscleZoomModal
         isOpen={Boolean(zoomTarget)}
         onClose={() => setZoomTarget(null)}

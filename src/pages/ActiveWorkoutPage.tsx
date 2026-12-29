@@ -2,22 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeftRight,
+  Calculator,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
-  ExternalLink,
   Flame,
   Info,
   Link2,
   ListChecks,
-  Music2,
   Pause,
   Play,
   Plus,
   Search,
-  SkipBack,
   SkipForward,
   Timer,
   Trophy,
@@ -27,6 +25,7 @@ import {
 import { ExerciseFormGif } from '../components/ExerciseFormGif';
 import { GuidedWorkoutPlayer } from '../components/GuidedWorkoutPlayer';
 import { MuscleDiagram } from '../components/MuscleDiagram';
+import { MusicBar } from '../components/MusicBar';
 import { detectNewPRs } from '../data/achievements';
 import { useFitnessStore } from '../store/useFitnessStore';
 import {
@@ -46,14 +45,21 @@ import {
 } from '../utils/feedback';
 import type { ActiveExerciseState } from '../utils/guidedWorkout';
 import {
-  MUSIC_APP_LABELS,
-  openMusicApp,
-  sendMediaCommand,
-} from '../utils/musicController';
-import {
   cancelRestCompleteNotification,
   scheduleRestCompleteNotification,
 } from '../utils/notifications';
+import {
+  calculatePlatesPerSide,
+  getDefaultBarWeight,
+} from '../utils/plateCalculator';
+import {
+  clearWorkoutDraft,
+  computeElapsedSeconds,
+  computeRemainingSeconds,
+  getLastPerformanceForExercise,
+  loadWorkoutDraft,
+  saveWorkoutDraft,
+} from '../utils/workoutDraft';
 import { writeWorkoutSession } from '../utils/healthConnect';
 import {
   formatUpNextCue,
@@ -66,7 +72,16 @@ import {
   computeEntriesVolumeKg,
   estimateWorkoutCalories,
 } from '../utils/workoutCalories';
-import { isUnilateralExercise } from '../utils/workoutProgramming';
+import { getLocalDateKey } from '../utils/nutrition';
+import {
+  applyAmberTrimToEntries,
+  applyRedLightSessionToEntries,
+  evaluateReadinessGate,
+} from '../utils/readinessGate';
+import {
+  getAutoregulationCue,
+  isUnilateralExercise,
+} from '../utils/workoutProgramming';
 import { assignGroupLabels, parsePyramidReps } from '../utils/workoutStructure';
 
 interface ActiveWorkoutPageProps {
@@ -87,9 +102,14 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
   const {
     plans,
     exercises,
+    logs,
     settings,
     bodyProfile,
     weightEntries,
+    sleepLogs,
+    heartRateLogs,
+    vitalLogs,
+    calorieLogs,
     exercisePRs,
     getExerciseById,
     saveWorkoutLog,
@@ -98,19 +118,67 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
   } = useFitnessStore();
   const plan = overridePlan ?? plans.find((p) => p.id === planId);
   const latestWeightKg = weightEntries[0]?.weightKg ?? 70;
+  const todayKey = useMemo(() => getLocalDateKey(), []);
+  const readiness = useMemo(
+    () =>
+      evaluateReadinessGate({
+        sleepLogs,
+        heartRateLogs,
+        vitalLogs,
+        calorieLogs,
+        weightEntries,
+        bodyProfile,
+        todayKey,
+      }),
+    [sleepLogs, heartRateLogs, vitalLogs, calorieLogs, weightEntries, bodyProfile, todayKey]
+  );
+  const [readinessActionApplied, setReadinessActionApplied] = useState<
+    'amber' | 'red_light' | 'recovery' | null
+  >(null);
+  const [dismissedReadiness, setDismissedReadiness] = useState(false);
 
-  const startedAtRef = useRef<string>(new Date().toISOString());
-  const [mode, setMode] = useState<'checklist' | 'guided'>('checklist');
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [restRemaining, setRestRemaining] = useState<number | null>(null);
+  const matchingDraft = useMemo(() => {
+    const draft = loadWorkoutDraft();
+    if (!draft || draft.planId !== planId) return null;
+    return draft;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId]);
+
+  const startedAtRef = useRef<string>(
+    matchingDraft?.startedAt ?? new Date().toISOString()
+  );
+  const startedAtTsRef = useRef<number>(
+    matchingDraft?.startedAtTimestamp ?? Date.now()
+  );
+  const restEndsAtTsRef = useRef<number | null>(
+    matchingDraft?.restEndsAtTimestamp ?? null
+  );
+
+  const [mode, setMode] = useState<'checklist' | 'guided'>(
+    matchingDraft?.mode ?? 'checklist'
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState(() =>
+    computeElapsedSeconds(startedAtTsRef.current)
+  );
+  const [restRemaining, setRestRemaining] = useState<number | null>(() =>
+    computeRemainingSeconds(restEndsAtTsRef.current)
+  );
   const [highlightedEntryIndex, setHighlightedEntryIndex] = useState<number | null>(
     null
   );
   const [openTipIndex, setOpenTipIndex] = useState<number | null>(null);
   const [warmupExpanded, setWarmupExpanded] = useState(false);
   const [cooldownExpanded, setCooldownExpanded] = useState(false);
-  const [phaseChecked, setPhaseChecked] = useState<Record<string, boolean>>({});
-  const [musicToast, setMusicToast] = useState<string | null>(null);
+  const [phaseChecked, setPhaseChecked] = useState<Record<string, boolean>>(
+    matchingDraft?.phaseChecked ?? {}
+  );
+  const [plateCalcTarget, setPlateCalcTarget] = useState<{
+    entryIndex: number;
+    weight: number;
+  } | null>(null);
+  const [barWeight, setBarWeight] = useState<number>(() =>
+    getDefaultBarWeight(settings.weightUnit)
+  );
   const [swapEntryIndex, setSwapEntryIndex] = useState<number | null>(null);
   const [swapSearch, setSwapSearch] = useState('');
   const [swapToast, setSwapToast] = useState<string | null>(null);
@@ -136,13 +204,16 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
   }, []);
 
   const startRestTimer = (seconds: number, nextExerciseName?: string) => {
-    setRestRemaining(seconds);
-    if (settings.restTimerNotificationEnabled && seconds > 0) {
-      void scheduleRestCompleteNotification(seconds, nextExerciseName);
+    const safeSec = Math.max(0, Math.round(seconds));
+    restEndsAtTsRef.current = safeSec > 0 ? Date.now() + safeSec * 1000 : null;
+    setRestRemaining(safeSec > 0 ? safeSec : null);
+    if (settings.restTimerNotificationEnabled && safeSec > 0) {
+      void scheduleRestCompleteNotification(safeSec, nextExerciseName);
     }
   };
 
   const clearRestTimer = () => {
+    restEndsAtTsRef.current = null;
     setRestRemaining(null);
     void cancelRestCompleteNotification();
   };
@@ -156,6 +227,9 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
   } | null>(null);
 
   const [entries, setEntries] = useState<ActiveExerciseState[]>(() => {
+    if (matchingDraft && matchingDraft.entries.length > 0) {
+      return matchingDraft.entries;
+    }
     if (!plan) return [];
     const blocks = assignGroupLabels(plan.exercises);
     const metaByIndex = new Map<
@@ -197,6 +271,9 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
         subLabel: meta?.subLabel,
         setStyle: style === 'standard' ? undefined : style,
         workSeconds: style === 'timed' ? pe.workSeconds ?? 40 : undefined,
+        targetRir: pe.targetRir,
+        progressionRule: pe.progressionRule,
+        trainingFocus: pe.trainingFocus,
         sets: Array.from({ length: pe.sets }, (_, i) => {
           const isUni = pe.isUnilateral ?? (ex ? isUnilateralExercise(ex) : false);
           const baseReps = pyramidReps
@@ -222,36 +299,78 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
 
   const blocks = useMemo(() => assignGroupLabels(entries), [entries]);
 
-  // Live workout elapsed timer
+  // Timestamp-anchored workout elapsed timer (accurate across screen lock / backgrounding)
   useEffect(() => {
     if (summary) return;
-    const interval = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(interval);
+    const syncElapsed = () => {
+      setElapsedSeconds(computeElapsedSeconds(startedAtTsRef.current));
+    };
+    syncElapsed();
+    const interval = window.setInterval(syncElapsed, 1000);
+    document.addEventListener('visibilitychange', syncElapsed);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncElapsed);
+    };
   }, [summary]);
 
-  // Rest countdown timer
+  // Timestamp-anchored rest countdown timer
   useEffect(() => {
-    if (restRemaining === null) return;
-    if (restRemaining <= 0) {
-      if (settings.soundEnabled) playTimerBeep();
-      if (settings.hapticsEnabled) triggerHaptic('success');
-      speakCue('Rest over', settings.voiceEnabled, settings.voiceGender);
-      void cancelRestCompleteNotification();
-      setRestRemaining(null);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setRestRemaining((prev) => (prev === null ? null : prev - 1));
-    }, 1000);
-    return () => window.clearTimeout(timer);
+    if (restEndsAtTsRef.current === null) return;
+    const syncRest = () => {
+      const remaining = computeRemainingSeconds(restEndsAtTsRef.current);
+      if (remaining === null) return;
+      if (remaining <= 0) {
+        restEndsAtTsRef.current = null;
+        if (settings.soundEnabled) playTimerBeep();
+        if (settings.hapticsEnabled) triggerHaptic('success');
+        speakCue('Rest over', settings.voiceEnabled, settings.voiceGender);
+        void cancelRestCompleteNotification();
+        setRestRemaining(null);
+        return;
+      }
+      setRestRemaining(remaining);
+    };
+    syncRest();
+    const interval = window.setInterval(syncRest, 500);
+    document.addEventListener('visibilitychange', syncRest);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncRest);
+    };
   }, [
-    restRemaining,
+    restRemaining !== null,
     settings.soundEnabled,
     settings.hapticsEnabled,
     settings.voiceEnabled,
     settings.voiceGender,
+  ]);
+
+  // Crash-safe auto-save draft to localStorage
+  useEffect(() => {
+    if (summary || !plan || entries.length === 0) return;
+    saveWorkoutDraft({
+      planId: plan.id,
+      planName: plan.name,
+      startedAt: startedAtRef.current,
+      startedAtTimestamp: startedAtTsRef.current,
+      restEndsAtTimestamp: restEndsAtTsRef.current,
+      entries,
+      phaseChecked,
+      mode,
+      overridePlan,
+      programContext,
+      updatedAt: Date.now(),
+    });
+  }, [
+    summary,
+    plan,
+    entries,
+    phaseChecked,
+    mode,
+    restRemaining,
+    overridePlan,
+    programContext,
   ]);
 
   const progress = useMemo(() => {
@@ -641,6 +760,9 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
       completeProgramDay(programContext.dayNumber, saved.id);
     }
 
+    clearWorkoutDraft();
+    clearRestTimer();
+
     if (settings.healthConnectAutoSync && settings.syncWorkouts) {
       void writeWorkoutSession({
         title: plan.name,
@@ -745,16 +867,6 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
         )}
       </div>
     );
-  };
-
-  const handleMediaAction = async (cmd: 'previous' | 'playPause' | 'next') => {
-    const res = await sendMediaCommand(cmd);
-    if (!res.handled && res.message) {
-      setMusicToast(res.message);
-      window.setTimeout(() => {
-        setMusicToast((curr) => (curr === res.message ? null : curr));
-      }, 2600);
-    }
   };
 
   const toggleEntryUnilateral = (entryIdx: number) => {
@@ -887,6 +999,21 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
                   {TARGET_MUSCLE_LABELS[m]}
                 </span>
               ))}
+              {entry.targetRir && (
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/35 tabular-nums">
+                  RIR {entry.targetRir}
+                </span>
+              )}
+              {(() => {
+                const lastPerf = getLastPerformanceForExercise(logs, entry.exerciseId);
+                if (!lastPerf) return null;
+                return (
+                  <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/[0.08] tabular-nums">
+                    Last: {lastPerf.weight !== undefined ? `${lastPerf.weight} ${settings.weightUnit} × ` : ''}
+                    {lastPerf.reps}
+                  </span>
+                );
+              })()}
             </div>
           </div>
 
@@ -1136,6 +1263,24 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
                     placeholder="BW"
                     className="h-10 w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-center text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-950"
                   />
+                  {getExerciseById(entry.exerciseId)?.equipment === 'Barbell' &&
+                    (set.weight ?? 0) > 0 &&
+                    sIdx === 0 && (
+                      <button
+                        type="button"
+                        aria-label={`Plate calculator for ${entry.exerciseName}`}
+                        onClick={() =>
+                          setPlateCalcTarget({
+                            entryIndex: eIdx,
+                            weight: set.weight ?? 0,
+                          })
+                        }
+                        className="mt-1 mx-auto inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/25 text-[9px] font-bold text-emerald-800 dark:text-emerald-300"
+                      >
+                        <Calculator className="h-2.5 w-2.5" />
+                        Plates
+                      </button>
+                    )}
                   {(isPerHand || (set.strapWeightKg ?? 0) > 0) && effectiveLoad > 0 && (
                     <span className="block text-[9px] text-center text-emerald-800 dark:text-emerald-400 font-semibold leading-none mt-0.5">
                       = {effectiveLoad} {settings.weightUnit}
@@ -1180,6 +1325,70 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
             </button>
           )}
         </div>
+
+        {/* Optional RIR Check-In & Autoregulation Cue */}
+        {!isTimed && (
+          <div className="pt-1.5 border-t border-slate-100 dark:border-white/[0.06] space-y-1.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                RIR Check-In
+              </span>
+              <div className="flex items-center gap-1">
+                {[0, 1, 2, 3, 4].map((val) => {
+                  const active = entry.loggedRir === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setEntries((prev) =>
+                          prev.map((item, idx) =>
+                            idx === eIdx
+                              ? { ...item, loggedRir: active ? undefined : val }
+                              : item
+                          )
+                        )
+                      }
+                      className={`h-6 min-w-[26px] px-1.5 rounded-md text-[10px] font-bold border tabular-nums transition-colors ${
+                        active
+                          ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400'
+                          : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      {val === 4 ? '4+' : val}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {entry.loggedRir !== undefined && (() => {
+              const lastCompleted = [...entry.sets]
+                .reverse()
+                .find((s) => s.completed);
+              const cue = getAutoregulationCue({
+                targetRir: entry.targetRir,
+                loggedRir: entry.loggedRir,
+                repsLogged: lastCompleted?.reps ?? entry.sets[entry.sets.length - 1]?.reps,
+                targetReps: entry.targetReps,
+                progressionRule: entry.progressionRule,
+              });
+              return (
+                <p
+                  className={`text-[10px] font-medium px-2.5 py-1.5 rounded-lg border leading-snug ${
+                    cue.tone === 'caution'
+                      ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/35 text-amber-900 dark:text-amber-200'
+                      : cue.tone === 'positive'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-200'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {cue.message}
+                </p>
+              );
+            })()}
+          </div>
+        )}
         </>
         )}
       </div>
@@ -1382,6 +1591,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
                 type="button"
                 onClick={() => {
                   stopSpeaking();
+                  clearWorkoutDraft();
                   clearRestTimer();
                   onExit();
                 }}
@@ -1394,58 +1604,191 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
         )}
       </div>
 
-      {settings.preferredMusicApp !== 'none' && (
-        <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shadow-xs">
-          <button
-            type="button"
-            onClick={() =>
-              openMusicApp(settings.preferredMusicApp, settings.workoutPlaylistUrl)
-            }
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white min-w-0 truncate hover:text-emerald-800 dark:hover:text-emerald-300"
-          >
-            <Music2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-            <span className="truncate">
-              {MUSIC_APP_LABELS[settings.preferredMusicApp]}
-            </span>
-            <ExternalLink className="h-3 w-3 text-slate-400 shrink-0" />
-          </button>
-          <div className="flex items-center gap-1 shrink-0 self-start">
+      <MusicBar />
+
+      {/* Readiness Gate Autoregulation Banner */}
+      {readiness.hasData && !dismissedReadiness && (
+        <div
+          className={`rounded-2xl border p-3 space-y-2 ${
+            readiness.status === 'red'
+              ? 'bg-rose-50/90 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/40'
+              : readiness.status === 'amber'
+                ? 'bg-amber-50/90 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40'
+                : 'bg-emerald-50/80 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs font-bold text-slate-900 dark:text-white">
+                {readinessActionApplied === 'amber'
+                  ? 'Amber Trim Applied (-25% volume, +1 RIR)'
+                  : readinessActionApplied === 'red_light'
+                    ? 'Light Technique Mode (-40% volume, 3–4 RIR)'
+                    : readinessActionApplied === 'recovery'
+                      ? 'Swapped to Recovery / Mobility Flow'
+                      : readiness.headline}
+              </div>
+              <p className="text-[11px] leading-snug text-slate-700 dark:text-slate-200">
+                {readinessActionApplied
+                  ? 'Non-destructive — your saved workout plan is unchanged.'
+                  : readiness.status === 'green'
+                    ? 'Run planned session as written.'
+                    : readiness.recommendation}
+              </p>
+            </div>
             <button
               type="button"
-              aria-label="Previous track"
-              onClick={() => void handleMediaAction('previous')}
-              className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+              aria-label="Dismiss readiness banner"
+              onClick={() => setDismissedReadiness(true)}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 shrink-0"
             >
-              <SkipBack className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Play or pause music"
-              onClick={() => void handleMediaAction('playPause')}
-              className="h-8 w-8 rounded-lg bg-emerald-800 dark:bg-emerald-500 flex items-center justify-center text-white dark:text-kaizen-cta-ink"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-            </button>
-            <button
-              type="button"
-              aria-label="Next track"
-              onClick={() => void handleMediaAction('next')}
-              className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >
-              <SkipForward className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
+          {!readinessActionApplied && readiness.status === 'amber' && (
+            <button
+              type="button"
+              onClick={() => {
+                setEntries((prev) => applyAmberTrimToEntries(prev));
+                setReadinessActionApplied('amber');
+              }}
+              className="w-full py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold"
+            >
+              Apply Amber Trim (-25% vol, +1 RIR)
+            </button>
+          )}
+          {!readinessActionApplied && readiness.status === 'red' && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setEntries((prev) => applyRedLightSessionToEntries(prev));
+                  setReadinessActionApplied('red_light');
+                }}
+                className="py-2 px-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-[11px] font-bold"
+              >
+                Light Technique (-40%)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mobility = exercises
+                    .filter((ex) => ex.trainingStyle === 'Mobility')
+                    .slice(0, 4);
+                  if (mobility.length > 0) {
+                    setEntries(
+                      mobility.map((ex) => ({
+                        exerciseId: ex.id,
+                        exerciseName: ex.name,
+                        formTip: ex.formTip,
+                        formGifUrl: ex.formGifUrl,
+                        primaryMuscles: ex.primaryMuscles,
+                        secondaryMuscles: ex.secondaryMuscles,
+                        restSeconds: 30,
+                        targetReps: '45s',
+                        setStyle: 'timed',
+                        workSeconds: 45,
+                        targetRir: '4+',
+                        sets: [
+                          { setNumber: 1, reps: '45s', completed: false },
+                          { setNumber: 2, reps: '45s', completed: false },
+                        ],
+                      }))
+                    );
+                    setReadinessActionApplied('recovery');
+                  }
+                }}
+                className="py-2 px-2 rounded-xl bg-white dark:bg-kaizen-surface border border-rose-300 dark:border-rose-500/40 text-rose-900 dark:text-rose-200 text-[11px] font-bold"
+              >
+                Recovery / Zone 2
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {musicToast && (
-        <div
-          role="status"
-          className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 text-center"
-        >
-          {musicToast}
-        </div>
-      )}
+      {plateCalcTarget &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Barbell Plate Calculator"
+            onClick={() => setPlateCalcTarget(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.1] rounded-3xl p-4 space-y-3 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Calculator className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Plates per Side
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close plate calculator"
+                  onClick={() => setPlateCalcTarget(null)}
+                  className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-500"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-500 dark:text-slate-400">
+                  Target: <strong className="text-slate-900 dark:text-white">{plateCalcTarget.weight} {settings.weightUnit}</strong>
+                </span>
+                <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                  <span>Bar</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={barWeight}
+                    onChange={(e) =>
+                      setBarWeight(Math.max(0, Number(e.target.value) || 0))
+                    }
+                    className="w-14 h-7 rounded-lg bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-slate-800 text-center text-xs font-bold text-slate-900 dark:text-white"
+                  />
+                  <span>{settings.weightUnit}</span>
+                </label>
+              </div>
+              {(() => {
+                const breakdown = calculatePlatesPerSide(
+                  plateCalcTarget.weight,
+                  settings.weightUnit,
+                  barWeight
+                );
+                return breakdown.perSide.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-kaizen-inset rounded-xl p-3 text-center">
+                    Bar only ({breakdown.barWeight} {settings.weightUnit}) — no plates needed.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {breakdown.perSide.map((p) => (
+                        <span
+                          key={p.weight}
+                          className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-xs font-extrabold text-emerald-900 dark:text-emerald-200 tabular-nums"
+                        >
+                          {p.count} × {p.weight} {settings.weightUnit}
+                        </span>
+                      ))}
+                    </div>
+                    {breakdown.remainder > 0 && (
+                      <p className="text-[10px] text-amber-800 dark:text-amber-300">
+                        Nearest loadable: {breakdown.achievedWeight} {settings.weightUnit} (remainder {breakdown.remainder} {settings.weightUnit})
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {swapToast && (
         <div

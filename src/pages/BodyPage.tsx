@@ -1,12 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
+  Bike,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardPlus,
+  Droplets,
   ExternalLink,
   Flame,
   Footprints,
   HeartPulse,
+  Minus,
   Navigation,
   Plus,
   Scale,
@@ -15,11 +19,25 @@ import {
 } from 'lucide-react';
 import { BmiTrendChart } from '../components/BmiTrendChart';
 import { CalorieBarChart } from '../components/CalorieBarChart';
+import { CyclingCalendar } from '../components/CyclingCalendar';
+import { DailyCyclingCard } from '../components/DailyCyclingCard';
 import { DailyStepsCard } from '../components/DailyStepsCard';
 import { FoodSearchPicker, type AppliedFoodMacros } from '../components/FoodSearchPicker';
-import { OutdoorTrackerModal } from '../components/OutdoorTrackerModal';
+import { HealthVitalsSection } from '../components/HealthVitalsSection';
+import { MusicBar } from '../components/MusicBar';
 import { StepCalendar } from '../components/StepCalendar';
 import { WeightTrendChart } from '../components/WeightTrendChart';
+
+const OutdoorTrackerModal = lazy(() =>
+  import('../components/OutdoorTrackerModal').then((m) => ({
+    default: m.OutdoorTrackerModal,
+  }))
+);
+const SavedRouteDetailModal = lazy(() =>
+  import('../components/SavedRouteDetailModal').then((m) => ({
+    default: m.SavedRouteDetailModal,
+  }))
+);
 import { getLastNDateKeys } from '../utils/steps';
 import {
   combineDateAndTimeToIso,
@@ -31,7 +49,9 @@ import { useFitnessStore } from '../store/useFitnessStore';
 import type {
   ActivityLevel,
   BiologicalSex,
+  BloodType,
   NutritionGoal,
+  OutdoorRoute,
   SavedMeal,
 } from '../types/workout';
 import {
@@ -65,6 +85,18 @@ function bmiBadgeClasses(category: BmiCategory): string {
 }
 import { writeNutritionEntry, writeWeightEntry } from '../utils/healthConnect';
 
+const BLOOD_TYPES: BloodType[] = [
+  'unknown',
+  'A+',
+  'A-',
+  'B+',
+  'B-',
+  'AB+',
+  'AB-',
+  'O+',
+  'O-',
+];
+
 type BodySubTab = 'steps' | 'health' | 'nutrition';
 
 interface BodyPageProps {
@@ -79,6 +111,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
     savedMeals,
     calorieLogs,
     stepEntries,
+    waterLogs,
     outdoorRoutes,
     updateBodyProfile,
     addWeightEntry,
@@ -88,6 +121,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
     deleteSavedMeal,
     addCalorieLog,
     deleteCalorieLog,
+    addWaterIntake,
     setStepsForDate,
     deleteOutdoorRoute,
   } = useFitnessStore();
@@ -95,9 +129,26 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
   const isDark = settings.theme === 'dark';
   const todayKey = useMemo(() => getLocalDateKey(), []);
   const [subTab, setSubTab] = useState<BodySubTab>('nutrition');
+  const [stepsView, setStepsView] = useState<'steps' | 'cycling'>('steps');
+  const [selectedRoute, setSelectedRoute] = useState<OutdoorRoute | null>(null);
+  const [showMacroEditor, setShowMacroEditor] = useState(false);
+  const [showMoreBiometrics, setShowMoreBiometrics] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string>(initialDate ?? todayKey);
   const [trackerOpen, setTrackerOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const carbsTarget =
+    bodyProfile.dailyCarbsTarget && bodyProfile.dailyCarbsTarget > 0
+      ? bodyProfile.dailyCarbsTarget
+      : Math.max(100, Math.round((bodyProfile.dailyCalorieTarget * 0.45) / 4));
+  const fatTarget =
+    bodyProfile.dailyFatTarget && bodyProfile.dailyFatTarget > 0
+      ? bodyProfile.dailyFatTarget
+      : Math.max(40, Math.round((bodyProfile.dailyCalorieTarget * 0.25) / 9));
+  const waterTargetMl = bodyProfile.dailyWaterTargetMl ?? 2500;
+  const waterTodayMl =
+    waterLogs.find((w) => w.date === selectedDate)?.amountMl ?? 0;
+  const waterPct = Math.min(100, Math.round((waterTodayMl / Math.max(250, waterTargetMl)) * 100));
 
   useEffect(() => {
     if (initialDate) {
@@ -491,14 +542,14 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                 <div className="flex items-baseline justify-between gap-1 text-[10px]">
                   <span className="font-bold text-slate-700 dark:text-slate-200">Carbs</span>
                   <span className="text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                    {totals.carbs}g
+                    {totals.carbs}/{carbsTarget}g
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
                   <div
                     className="h-full rounded-full bg-amber-600 dark:bg-amber-400 transition-all duration-300"
                     style={{
-                      width: `${Math.min(100, (totals.carbs / Math.max(100, Math.round((bodyProfile.dailyCalorieTarget * 0.45) / 4))) * 100)}%`,
+                      width: `${Math.min(100, (totals.carbs / Math.max(1, carbsTarget)) * 100)}%`,
                     }}
                   />
                 </div>
@@ -509,18 +560,151 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                 <div className="flex items-baseline justify-between gap-1 text-[10px]">
                   <span className="font-bold text-slate-700 dark:text-slate-200">Fat</span>
                   <span className="text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                    {totals.fat}g
+                    {totals.fat}/{fatTarget}g
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
                   <div
                     className="h-full rounded-full bg-teal-700 dark:bg-teal-400 transition-all duration-300"
                     style={{
-                      width: `${Math.min(100, (totals.fat / Math.max(40, Math.round((bodyProfile.dailyCalorieTarget * 0.25) / 9))) * 100)}%`,
+                      width: `${Math.min(100, (totals.fat / Math.max(1, fatTarget)) * 100)}%`,
                     }}
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Macro Split Presets & Editable Targets */}
+            <div className="pt-2 border-t border-slate-200/70 dark:border-white/[0.06] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1 flex-wrap">
+                  {([
+                    { label: 'Balanced', p: 0.3, c: 0.45, f: 0.25 },
+                    { label: 'High Protein', p: 0.4, c: 0.35, f: 0.25 },
+                    { label: 'Low Carb', p: 0.4, c: 0.2, f: 0.4 },
+                  ] as const).map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        const cals = bodyProfile.dailyCalorieTarget;
+                        updateBodyProfile({
+                          dailyProteinTarget: Math.round((cals * preset.p) / 4),
+                          dailyCarbsTarget: Math.round((cals * preset.c) / 4),
+                          dailyFatTarget: Math.round((cals * preset.f) / 9),
+                        });
+                        showToast(`Applied ${preset.label} macro targets`);
+                      }}
+                      className="px-2 py-1 rounded-full bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.08] text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:border-emerald-500/50"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMacroEditor((v) => !v)}
+                  className="text-[10px] font-bold text-emerald-800 dark:text-emerald-400 shrink-0"
+                >
+                  {showMacroEditor ? 'Done' : 'Edit'}
+                </button>
+              </div>
+              {showMacroEditor && (
+                <div className="grid grid-cols-3 gap-1.5">
+                  <label className="text-[10px] text-slate-500 dark:text-slate-400 space-y-0.5">
+                    <span>Protein (g)</span>
+                    <input
+                      type="number"
+                      min={20}
+                      max={400}
+                      value={bodyProfile.dailyProteinTarget}
+                      onChange={(e) =>
+                        updateBodyProfile({
+                          dailyProteinTarget: Math.max(20, Number(e.target.value) || 0),
+                        })
+                      }
+                      className="w-full h-8 rounded-lg bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-slate-800 px-2 text-xs font-bold text-slate-900 dark:text-white"
+                    />
+                  </label>
+                  <label className="text-[10px] text-slate-500 dark:text-slate-400 space-y-0.5">
+                    <span>Carbs (g)</span>
+                    <input
+                      type="number"
+                      min={20}
+                      max={600}
+                      value={carbsTarget}
+                      onChange={(e) =>
+                        updateBodyProfile({
+                          dailyCarbsTarget: Math.max(20, Number(e.target.value) || 0),
+                        })
+                      }
+                      className="w-full h-8 rounded-lg bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-slate-800 px-2 text-xs font-bold text-slate-900 dark:text-white"
+                    />
+                  </label>
+                  <label className="text-[10px] text-slate-500 dark:text-slate-400 space-y-0.5">
+                    <span>Fat (g)</span>
+                    <input
+                      type="number"
+                      min={15}
+                      max={250}
+                      value={fatTarget}
+                      onChange={(e) =>
+                        updateBodyProfile({
+                          dailyFatTarget: Math.max(15, Number(e.target.value) || 0),
+                        })
+                      }
+                      className="w-full h-8 rounded-lg bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-slate-800 px-2 text-xs font-bold text-slate-900 dark:text-white"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Daily Hydration Card */}
+          <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Droplets className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Daily Hydration
+                </h3>
+              </div>
+              <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 tabular-nums">
+                {waterTodayMl.toLocaleString()} / {waterTargetMl.toLocaleString()} ml ({waterPct}%)
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-emerald-700 dark:bg-emerald-400 transition-all duration-300"
+                style={{ width: `${waterPct}%` }}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => addWaterIntake(selectedDate, -250)}
+                className="inline-flex items-center justify-center gap-1 py-2 rounded-full border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-kaizen-inset text-xs font-bold text-slate-700 dark:text-slate-200"
+              >
+                <Minus className="h-3.5 w-3.5" />
+                250 ml
+              </button>
+              <button
+                type="button"
+                onClick={() => addWaterIntake(selectedDate, 250)}
+                className="inline-flex items-center justify-center gap-1 py-2 rounded-full bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink text-xs font-extrabold"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                250 ml
+              </button>
+              <button
+                type="button"
+                onClick={() => addWaterIntake(selectedDate, 500)}
+                className="inline-flex items-center justify-center gap-1 py-2 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-xs font-bold text-emerald-900 dark:text-emerald-200"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                500 ml
+              </button>
             </div>
           </div>
 
@@ -735,35 +919,79 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
         </div>
       )}
 
-      {/* ==================== STEPS SUB-TAB ==================== */}
+      {/* ==================== STEPS & CYCLING SUB-TAB ==================== */}
       {subTab === 'steps' && (
         <div className="space-y-4">
-          <DailyStepsCard
-            selectedDate={selectedDate}
-            todayKey={todayKey}
-            isDark={isDark}
-            onToast={showToast}
-          />
+          {/* Inner Steps | Cycling pill toggle */}
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07]">
+            <button
+              type="button"
+              aria-pressed={stepsView === 'steps'}
+              onClick={() => setStepsView('steps')}
+              className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-bold transition-all min-h-[36px] ${
+                stepsView === 'steps'
+                  ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <Footprints className="h-3.5 w-3.5" />
+              Steps
+            </button>
+            <button
+              type="button"
+              aria-pressed={stepsView === 'cycling'}
+              onClick={() => setStepsView('cycling')}
+              className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-bold transition-all min-h-[36px] ${
+                stepsView === 'cycling'
+                  ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <Bike className="h-3.5 w-3.5" />
+              Cycling
+            </button>
+          </div>
 
-          <StepCalendar
-            stepEntries={stepEntries}
-            dailyTarget={bodyProfile.dailyStepTarget}
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-            onSetStepsForDate={(dateKey, steps) => {
-              setStepsForDate(dateKey, steps, 'manual');
-              showToast(`Updated ${dateKey}: ${steps.toLocaleString()} steps`);
-            }}
-          />
+          <MusicBar compact onStatus={showToast} />
 
-          {/* Live Visual Map Tracker (moved to Steps tab) */}
+          {stepsView === 'steps' ? (
+            <>
+              <DailyStepsCard
+                selectedDate={selectedDate}
+                todayKey={todayKey}
+                isDark={isDark}
+                onToast={showToast}
+              />
+
+              <StepCalendar
+                stepEntries={stepEntries}
+                dailyTarget={bodyProfile.dailyStepTarget}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                onSetStepsForDate={(dateKey, steps) => {
+                  setStepsForDate(dateKey, steps, 'manual');
+                  showToast(`Updated ${dateKey}: ${steps.toLocaleString()} steps`);
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <DailyCyclingCard selectedDate={selectedDate} />
+              <CyclingCalendar
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+              />
+            </>
+          )}
+
+          {/* Live Visual Map Tracker */}
           <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Outdoor GPS Tracker
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Live GPS map tracking for runs, walks & hikes + Google Maps links
+                Live GPS map for runs, walks, hikes &amp; cycling + Strava GPX export
               </p>
             </div>
             <button
@@ -782,21 +1010,30 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                 Saved Outdoor Routes ({outdoorRoutes.length})
               </div>
               <div className="space-y-2">
-                {outdoorRoutes.slice(0, 6).map((route) => {
+                {outdoorRoutes.slice(0, 8).map((route) => {
                   const mapsUrl = buildGoogleMapsRouteUrl(route.points, route.activityType);
+                  const isCycle = route.activityType === 'cycle';
                   return (
                     <div
                       key={route.id}
                       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 flex items-center justify-between gap-2"
                     >
-                      <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRoute(route)}
+                        className="min-w-0 flex-1 text-left"
+                      >
                         <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                           {route.name}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {route.distanceKm.toFixed(2)} km · {formatPace(route.avgPaceMinPerKm)} · {route.caloriesBurned} kcal
+                          {route.distanceKm.toFixed(2)} km ·{' '}
+                          {isCycle
+                            ? `${(route.avgSpeedKmh ?? 0).toFixed(1)} km/h`
+                            : formatPace(route.avgPaceMinPerKm)}{' '}
+                          · {route.caloriesBurned} kcal
                         </div>
-                      </div>
+                      </button>
                       <div className="flex items-center gap-1 shrink-0">
                         {mapsUrl && (
                           <a
@@ -1077,6 +1314,38 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
               </div>
             </div>
 
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Droplets className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <label
+                    htmlFor="health-blood-type"
+                    className="block text-xs font-bold text-slate-900 dark:text-white leading-tight"
+                  >
+                    Blood Type
+                  </label>
+                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                    Stored offline on your device
+                  </span>
+                </div>
+              </div>
+              <select
+                id="health-blood-type"
+                aria-label="Blood type"
+                value={bodyProfile.bloodType ?? 'unknown'}
+                onChange={(e) =>
+                  updateBodyProfile({ bloodType: e.target.value as BloodType })
+                }
+                className="shrink-0 w-28 min-h-[36px] rounded-xl bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-slate-800 px-3 py-2 leading-normal text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+              >
+                {BLOOD_TYPES.map((bt) => (
+                  <option key={bt} value={bt}>
+                    {bt === 'unknown' ? 'Unknown' : bt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <button
               type="button"
               onClick={() => {
@@ -1098,6 +1367,31 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
               <ClipboardPlus className="h-3.5 w-3.5" />
               Log Today&apos;s Snapshot (Weight · Height · BMI · Age)
             </button>
+
+            <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] space-y-3">
+              <button
+                type="button"
+                aria-expanded={showMoreBiometrics}
+                onClick={() => setShowMoreBiometrics((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 py-1 text-left"
+              >
+                <div className="min-w-0">
+                  <span className="block text-xs font-bold text-emerald-800 dark:text-emerald-400">
+                    {showMoreBiometrics ? 'Show Less' : 'View More'}
+                  </span>
+                  <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    Blood Pressure · Heart Rate · Sleep · Vitals
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0 transition-transform ${
+                    showMoreBiometrics ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {showMoreBiometrics && <HealthVitalsSection />}
+            </div>
           </div>
 
           {/* Body Weight Card */}
@@ -1340,13 +1634,28 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
         </div>
       )}
 
-      <OutdoorTrackerModal
-        isOpen={trackerOpen}
-        onClose={() => setTrackerOpen(false)}
-        onSavedRoute={(name, distanceKm) =>
-          showToast(`Saved ${name} (${distanceKm.toFixed(2)} km)`)
-        }
-      />
+      <Suspense fallback={null}>
+        {trackerOpen && (
+          <OutdoorTrackerModal
+            isOpen={trackerOpen}
+            initialActivity={stepsView === 'cycling' ? 'cycle' : 'run'}
+            onClose={() => setTrackerOpen(false)}
+          />
+        )}
+      </Suspense>
+      <Suspense fallback={null}>
+        {selectedRoute && (
+          <SavedRouteDetailModal
+            route={selectedRoute}
+            isDark={isDark}
+            onClose={() => setSelectedRoute(null)}
+            onDelete={(id) => {
+              deleteOutdoorRoute(id);
+              showToast('Deleted route');
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

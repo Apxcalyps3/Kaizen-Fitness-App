@@ -1,8 +1,10 @@
 import type {
   CompletedSet,
   ExerciseGroupType,
+  ProgressionRule,
   SetStyle,
   TargetMuscle,
+  TrainingFocus,
 } from '../types/workout';
 
 export interface ActiveExerciseState {
@@ -22,6 +24,10 @@ export interface ActiveExerciseState {
   setStyle?: SetStyle;
   workSeconds?: number;
   skipped?: boolean;
+  targetRir?: string;
+  progressionRule?: ProgressionRule;
+  trainingFocus?: TrainingFocus;
+  loggedRir?: number;
 }
 
 export interface ParsedSetTarget {

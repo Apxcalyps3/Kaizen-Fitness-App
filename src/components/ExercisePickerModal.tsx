@@ -24,6 +24,8 @@ interface ExercisePickerModalProps {
   alreadyAddedIds: string[];
   onAdd: (selectedIds: string[]) => void;
   onClose: () => void;
+  swapMode?: { currentExerciseId: string; muscleGroup: MuscleGroup };
+  onSwapSelect?: (newExerciseId: string) => void;
 }
 
 function matchesStyleFilter(
@@ -54,6 +56,8 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
   alreadyAddedIds,
   onAdd,
   onClose,
+  swapMode,
+  onSwapSelect,
 }) => {
   const { favoriteExerciseIds, toggleFavoriteExercise } = useFitnessStore();
   const [search, setSearch] = useState('');
@@ -101,7 +105,18 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
       );
     });
 
-    // Pin favorites to top while preserving relative order
+    // Pin favorites (and same-muscle swap candidates) to top
+    if (swapMode) {
+      return [...list].sort((a, b) => {
+        const aSame = a.muscleGroup === swapMode.muscleGroup ? 0 : 1;
+        const bSame = b.muscleGroup === swapMode.muscleGroup ? 0 : 1;
+        if (aSame !== bSame) return aSame - bSame;
+        const aFav = favoriteSet.has(a.id) ? 0 : 1;
+        const bFav = favoriteSet.has(b.id) ? 0 : 1;
+        if (aFav !== bFav) return aFav - bFav;
+        return a.name.localeCompare(b.name);
+      });
+    }
     const favs: Exercise[] = [];
     const rest: Exercise[] = [];
     for (const ex of list) {
@@ -120,9 +135,15 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
     selectedDifficulty,
     selectedTarget,
     favoriteSet,
+    swapMode,
   ]);
 
   const toggleSelect = (id: string) => {
+    if (swapMode && onSwapSelect) {
+      onSwapSelect(id);
+      onClose();
+      return;
+    }
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
@@ -139,16 +160,16 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Add Exercises"
+        aria-label={swapMode ? 'Swap Exercise' : 'Add Exercises'}
         className="w-full max-w-md h-[88dvh] sm:h-[82dvh] bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden"
       >
         <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-slate-200 dark:border-slate-800">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Add Exercises
+              {swapMode ? 'Swap Exercise' : 'Add Exercises'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {filtered.length} matching · tap to select
+              {filtered.length} matching · {swapMode ? `${swapMode.muscleGroup} first · tap to replace` : 'tap to select'}
             </p>
           </div>
           <button
@@ -360,16 +381,18 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
           >
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={selectedIds.length === 0}
-            className="flex-[1.6] py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white text-sm font-bold min-h-[46px] transition-colors"
-          >
-            {selectedIds.length === 0
-              ? 'Select Exercises'
-              : `Add ${selectedIds.length} Exercise${selectedIds.length > 1 ? 's' : ''}`}
-          </button>
+          {!swapMode && (
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={selectedIds.length === 0}
+              className="flex-[1.6] py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white text-sm font-bold min-h-[46px] transition-colors"
+            >
+              {selectedIds.length === 0
+                ? 'Select Exercises'
+                : `Add ${selectedIds.length} Exercise${selectedIds.length > 1 ? 's' : ''}`}
+            </button>
+          )}
         </div>
       </div>
     </div>,

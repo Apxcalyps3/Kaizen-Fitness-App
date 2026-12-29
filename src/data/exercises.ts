@@ -15,8 +15,10 @@ export const DEFAULT_BODY_PROFILE: BodyProfile = {
   heightCm: 175,
   activityLevel: 'moderate',
   goal: 'maintain',
+  bloodType: 'unknown',
   dailyCalorieTarget: 2400,
   dailyProteinTarget: 150,
+  dailyWaterTargetMl: 2500,
   dailyStepTarget: 8000,
 };
 
@@ -65,6 +67,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   restTimerNotificationEnabled: true,
   dailyCheckInEnabled: false,
   dailyCheckInTime: '20:00',
+  sleepReminderEnabled: false,
+  sleepReminderTime: '22:30',
+  sleepTargetHours: 8,
+  dailyCyclingGoalKm: 10,
   healthConnectAutoSync: true,
   syncSteps: true,
   syncWorkouts: true,

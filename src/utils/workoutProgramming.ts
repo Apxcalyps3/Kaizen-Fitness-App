@@ -1,8 +1,12 @@
 import type {
+  Difficulty,
   Equipment,
   Exercise,
+  MuscleGroup,
   PlannedExercise,
+  ProgressionRule,
   TargetMuscle,
+  WorkoutPlan,
 } from '../types/workout';
 
 export type MovementPattern =
@@ -426,4 +430,346 @@ export function buildWarmupAndCooldown(
   }));
 
   return { warmupExercises, cooldownExercises };
+}
+
+// ---------------------------------------------------------------------------
+// 2021–2026 Evidence-Based Volume, Pattern & Autoregulation Helpers
+// ---------------------------------------------------------------------------
+
+export interface LevelVolumeTarget {
+  floor: number;
+  min: number;
+  max: number;
+  warnAbove: number;
+  defaultRir: string;
+  strengthRir: string;
+  hypertrophyRir: string;
+  compoundRestSeconds: number;
+  isolationRestSeconds: number;
+  progressionRule: ProgressionRule;
+  deloadNote?: string;
+}
+
+export const VOLUME_TARGETS_BY_LEVEL: Record<Difficulty, LevelVolumeTarget> = {
+  Beginner: {
+    floor: 4,
+    min: 6,
+    max: 10,
+    warnAbove: 12,
+    defaultRir: '2-3',
+    strengthRir: '2-3',
+    hypertrophyRir: '2-3',
+    compoundRestSeconds: 120,
+    isolationRestSeconds: 75,
+    progressionRule: 'linear',
+  },
+  Intermediate: {
+    floor: 8,
+    min: 10,
+    max: 15,
+    warnAbove: 18,
+    defaultRir: '1-2',
+    strengthRir: '1-4',
+    hypertrophyRir: '1-2',
+    compoundRestSeconds: 150,
+    isolationRestSeconds: 90,
+    progressionRule: 'double',
+    deloadNote: 'Consider a reactive or planned volume cut every 6–8 weeks.',
+  },
+  Advanced: {
+    floor: 10,
+    min: 12,
+    max: 20,
+    warnAbove: 20,
+    defaultRir: '1-2',
+    strengthRir: '2-4',
+    hypertrophyRir: '0-2',
+    compoundRestSeconds: 180,
+    isolationRestSeconds: 120,
+    progressionRule: 'dup',
+    deloadNote:
+      'Plan a volume deload every 5–8 weeks (cut sets ~40%, avoid taking a full week off mid-cycle).',
+  },
+};
+
+export const TRACKED_VOLUME_GROUPS: MuscleGroup[] = [
+  'Chest',
+  'Back',
+  'Legs',
+  'Shoulders',
+  'Arms',
+  'Core',
+];
+
+export const TARGET_MUSCLE_TO_GROUP: Record<TargetMuscle, MuscleGroup> = {
+  chest: 'Chest',
+  upper_back: 'Back',
+  lats: 'Back',
+  lower_back: 'Back',
+  front_delts: 'Shoulders',
+  side_delts: 'Shoulders',
+  rear_delts: 'Shoulders',
+  biceps: 'Arms',
+  triceps: 'Arms',
+  forearms: 'Arms',
+  abs: 'Core',
+  obliques: 'Core',
+  quads: 'Legs',
+  hamstrings: 'Legs',
+  glutes: 'Legs',
+  calves: 'Legs',
+};
+
+export interface MuscleFractionalVolume {
+  muscleGroup: MuscleGroup;
+  directSets: number;
+  indirectSets: number;
+  fractionalSets: number;
+  status: 'low' | 'optimal' | 'high';
+  targetMin: number;
+  targetMax: number;
+  warnAbove: number;
+}
+
+/**
+ * Computes fractional weekly sets per tracked muscle group:
+ * V_fractional = (1.0 * direct primary sets) + (0.5 * indirect synergist sets)
+ * Deduplicates secondary MuscleGroups per exercise and excludes the primary group.
+ */
+export function computeFractionalWeeklyVolume(
+  plans: Array<Pick<WorkoutPlan, 'exercises'>>,
+  lookupExercise: (id: string) => Exercise | undefined,
+  difficulty: Difficulty = 'Intermediate'
+): MuscleFractionalVolume[] {
+  const target = VOLUME_TARGETS_BY_LEVEL[difficulty];
+  const direct = new Map<MuscleGroup, number>();
+  const indirect = new Map<MuscleGroup, number>();
+
+  for (const g of TRACKED_VOLUME_GROUPS) {
+    direct.set(g, 0);
+    indirect.set(g, 0);
+  }
+
+  for (const plan of plans) {
+    for (const pe of plan.exercises) {
+      const ex = lookupExercise(pe.exerciseId);
+      if (!ex || ex.trainingStyle === 'Mobility') continue;
+      const sets = Number.isFinite(pe.sets) && pe.sets > 0 ? pe.sets : 0;
+      if (sets === 0) continue;
+
+      if (TRACKED_VOLUME_GROUPS.includes(ex.muscleGroup)) {
+        direct.set(ex.muscleGroup, (direct.get(ex.muscleGroup) ?? 0) + sets);
+      }
+
+      const seenSecondary = new Set<MuscleGroup>();
+      for (const sm of ex.secondaryMuscles ?? []) {
+        const parent = TARGET_MUSCLE_TO_GROUP[sm];
+        if (
+          parent &&
+          parent !== ex.muscleGroup &&
+          TRACKED_VOLUME_GROUPS.includes(parent) &&
+          !seenSecondary.has(parent)
+        ) {
+          seenSecondary.add(parent);
+          indirect.set(parent, (indirect.get(parent) ?? 0) + sets);
+        }
+      }
+    }
+  }
+
+  return TRACKED_VOLUME_GROUPS.map((muscleGroup) => {
+    const directSets = Math.round((direct.get(muscleGroup) ?? 0) * 10) / 10;
+    const indirectSets = Math.round((indirect.get(muscleGroup) ?? 0) * 10) / 10;
+    const fractionalSets =
+      Math.round((directSets + indirectSets * 0.5) * 10) / 10;
+    const status: MuscleFractionalVolume['status'] =
+      fractionalSets > target.warnAbove
+        ? 'high'
+        : fractionalSets < target.floor
+          ? 'low'
+          : 'optimal';
+
+    return {
+      muscleGroup,
+      directSets,
+      indirectSets,
+      fractionalSets,
+      status,
+      targetMin: target.min,
+      targetMax: target.max,
+      warnAbove: target.warnAbove,
+    };
+  });
+}
+
+export type FoundationalPatternKey =
+  | 'squat'
+  | 'hip_hinge'
+  | 'horizontal_push'
+  | 'horizontal_pull'
+  | 'vertical_push'
+  | 'vertical_pull';
+
+export const FOUNDATIONAL_PATTERN_LABELS: Record<FoundationalPatternKey, string> = {
+  squat: 'Squat',
+  hip_hinge: 'Hip Hinge',
+  horizontal_push: 'Horizontal Push',
+  horizontal_pull: 'Horizontal Pull',
+  vertical_push: 'Vertical Push',
+  vertical_pull: 'Vertical Pull',
+};
+
+export interface MovementPatternAudit {
+  covered: FoundationalPatternKey[];
+  missing: FoundationalPatternKey[];
+  hints: string[];
+}
+
+export function getFoundationalPattern(
+  exercise: Exercise
+): FoundationalPatternKey | null {
+  const p = classifyMovementPattern(exercise);
+  if (p === 'knee_dominant' || p === 'unilateral_leg') return 'squat';
+  if (p === 'hip_hinge') return 'hip_hinge';
+  if (p === 'horizontal_push') return 'horizontal_push';
+  if (p === 'horizontal_pull') return 'horizontal_pull';
+  if (p === 'vertical_push') return 'vertical_push';
+  if (p === 'vertical_pull') return 'vertical_pull';
+  return null;
+}
+
+export function auditWeeklyMovementPatterns(
+  exercises: Exercise[],
+  availableEquipment: Equipment[] = []
+): MovementPatternAudit {
+  const allPatterns: FoundationalPatternKey[] = [
+    'squat',
+    'hip_hinge',
+    'horizontal_push',
+    'horizontal_pull',
+    'vertical_push',
+    'vertical_pull',
+  ];
+  const seen = new Set<FoundationalPatternKey>();
+  for (const ex of exercises) {
+    const fp = getFoundationalPattern(ex);
+    if (fp) seen.add(fp);
+  }
+
+  const covered = allPatterns.filter((p) => seen.has(p));
+  const missing = allPatterns.filter((p) => !seen.has(p));
+  const hints: string[] = [];
+  const eqSet = new Set<Equipment>(availableEquipment);
+  const hasPullAnchor =
+    eqSet.has('Pull-Up Bar') ||
+    eqSet.has('Rings / Straps') ||
+    eqSet.has('Cable') ||
+    eqSet.has('Machine');
+  const hasFullGym =
+    eqSet.has('Barbell') || eqSet.has('Cable') || eqSet.has('Machine');
+  const isHomeMinimalist =
+    !hasFullGym && (eqSet.has('Dumbbell') || eqSet.has('Kettlebell') || eqSet.has('Resistance Band'));
+
+  if (!hasPullAnchor && missing.includes('vertical_pull')) {
+    hints.push(
+      'Vertical pull missing — add a Pull-Up Bar or Rings/Straps for true overhead pulling.'
+    );
+  }
+  if (!hasFullGym && !isHomeMinimalist) {
+    hints.push(
+      'Bodyweight tip: progress unilateral legs early (split squat / pistol / single-leg RDL) and slow eccentrics.'
+    );
+  } else if (isHomeMinimalist) {
+    hints.push(
+      'Minimalist home tip: use wide double progression (6–15 reps), lifting straps on DB RDLs, and pre-stretch bands.'
+    );
+  } else if (hasFullGym) {
+    hints.push(
+      'Full gym tip: blend free-weight anchors with machine/cable isolations emphasizing the lengthened position.'
+    );
+  }
+
+  return { covered, missing, hints };
+}
+
+/**
+ * Rewards high-leverage lengthened-position / stretch-mediated hypertrophy exercises
+ * supported by 2023–2025 RCTs (Maeo 2023, Kinoshita 2023, Wolf 2025).
+ */
+export function getLengthenedPositionBonus(exercise: Exercise): number {
+  const n = exercise.name.toLowerCase();
+  let bonus = 0;
+  if (/overhead.*tricep|skull crusher|french press|katana/.test(n)) bonus += 35;
+  if (/standing calf/.test(n)) bonus += 35;
+  if (/incline.*curl|preacher.*curl|bayesian/.test(n)) bonus += 25;
+  if (/romanian deadlift|\brdl\b|nordic|stiff-leg/.test(n)) bonus += 25;
+  if (/bulgarian|hack squat|pendulum|deep squat/.test(n)) bonus += 20;
+  if (/seated calf/.test(n)) bonus -= 10;
+  return bonus;
+}
+
+export function parseMinRir(targetRir?: string): number | null {
+  if (!targetRir) return null;
+  const match = targetRir.match(/(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+export function parseMaxRir(targetRir?: string): number | null {
+  if (!targetRir) return null;
+  const matches = targetRir.match(/\d+/g);
+  if (!matches || matches.length === 0) return null;
+  return Number(matches[matches.length - 1]);
+}
+
+export function shiftRirString(targetRir: string | undefined, delta: number): string {
+  if (!targetRir) return delta > 0 ? '2-3' : '1-2';
+  const nums = targetRir.match(/\d+/g);
+  if (!nums || nums.length === 0) return '2-3';
+  const lo = Math.max(0, Math.min(5, Number(nums[0]) + delta));
+  if (nums.length === 1) return String(lo);
+  const hi = Math.max(lo, Math.min(5, Number(nums[nums.length - 1]) + delta));
+  return lo === hi ? String(lo) : `${lo}-${hi}`;
+}
+
+export function getAutoregulationCue(params: {
+  targetRir?: string;
+  loggedRir: number;
+  repsLogged?: string;
+  targetReps?: string;
+  progressionRule?: ProgressionRule;
+}): { tone: 'positive' | 'neutral' | 'caution'; message: string } {
+  const minRir = parseMinRir(params.targetRir) ?? 1;
+  const maxRir = parseMaxRir(params.targetRir) ?? 2;
+  const logged = params.loggedRir;
+
+  // Check if reps hit the top of the prescribed rep range
+  let hitTopOfRange = false;
+  if (params.targetReps && params.repsLogged) {
+    const tNums = params.targetReps.match(/\d+/g);
+    const lNum = params.repsLogged.match(/\d+/);
+    if (tNums && tNums.length > 0 && lNum) {
+      const top = Number(tNums[tNums.length - 1]);
+      if (Number(lNum[0]) >= top) hitTopOfRange = true;
+    }
+  }
+
+  if (logged <= minRir - 1.5 || (minRir >= 2 && logged === 0)) {
+    return {
+      tone: 'caution',
+      message: 'RPE ~1.5+ above target — drop load 2.5–5% next set to keep bar speed crisp.',
+    };
+  }
+  if (logged >= maxRir + 2 || (hitTopOfRange && logged >= minRir)) {
+    const ruleLabel = params.progressionRule === 'linear' ? '+2.5–5%' : '+2.5–5% load next session';
+    return {
+      tone: 'positive',
+      message: hitTopOfRange
+        ? `Hit top of rep range at target RIR → ${ruleLabel}.`
+        : `Plenty in reserve (RIR ${logged}) → add 1–2 reps or small load jump.`,
+    };
+  }
+  return {
+    tone: 'neutral',
+    message: `On target (RIR ${logged}). Hold load and aim for +1 clean rep next session.`,
+  };
 }

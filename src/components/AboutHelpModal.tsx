@@ -133,7 +133,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
     steps: issueCategory === 'bug' ? issueSteps : undefined,
     includeDiagnostics,
     diagnostics: {
-      appVersion: 'v1.5.0',
+      appVersion: 'v1.6.0',
       platform,
       theme: themeLabel,
       viewport: viewportLabel,
@@ -272,7 +272,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
                     </span>
                   </div>
                   <span className="shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-800/10 dark:bg-emerald-500/15 border border-emerald-700/25 dark:border-emerald-400/30 text-emerald-900 dark:text-emerald-300">
-                    v1.5.0
+                    v1.6.0
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
@@ -322,7 +322,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
               <div className="rounded-2xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] divide-y divide-slate-200 dark:divide-white/[0.07] text-xs">
                 <div className="flex items-center justify-between px-3.5 py-2.5">
                   <span className="text-slate-500 dark:text-slate-400">Version</span>
-                  <span className="font-bold text-slate-900 dark:text-white">1.5.0</span>
+                  <span className="font-bold text-slate-900 dark:text-white">1.6.0</span>
                 </div>
                 <div className="flex items-center justify-between px-3.5 py-2.5">
                   <span className="text-slate-500 dark:text-slate-400">Data Storage</span>
@@ -495,7 +495,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
                     Include app &amp; device info (no personal data)
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    v1.5.0 · {platform} · {themeLabel}
+                    v1.6.0 · {platform} · {themeLabel}
                     {viewportLabel ? ` · ${viewportLabel}` : ''}
                   </div>
                 </div>

@@ -58,6 +58,49 @@ export function formatTempoCue(phase: 'down' | 'hold' | 'up'): string {
   return 'Drive up';
 }
 
+function formatSpokenDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(safe / 60);
+  const remSec = safe % 60;
+  if (mins > 0 && remSec === 0) {
+    return `${mins} minute${mins === 1 ? '' : 's'}`;
+  }
+  if (mins > 0) {
+    return `${mins} minute${mins === 1 ? '' : 's'} ${remSec} seconds`;
+  }
+  return `${remSec} second${remSec === 1 ? '' : 's'}`;
+}
+
+export function formatIntervalPhaseCue(
+  phase: 'jog' | 'walk' | 'done',
+  durationSeconds: number,
+  round?: number,
+  totalRounds?: number | null
+): string {
+  if (phase === 'done') {
+    return 'Intervals complete, great work';
+  }
+  const dur = formatSpokenDuration(durationSeconds);
+  const roundLabel =
+    typeof round === 'number' && round > 0 && totalRounds
+      ? ` Round ${round} of ${totalRounds}.`
+      : '';
+  if (phase === 'jog') {
+    return `Start jogging for ${dur}.${roundLabel}`;
+  }
+  return `Walk rest for ${dur}.${roundLabel}`;
+}
+
+export function formatPaceZoneCue(
+  zone: 'too_slow' | 'too_fast' | 'on_target',
+  isSpeedMode = false
+): string {
+  const metric = isSpeedMode ? 'speed' : 'pace';
+  if (zone === 'too_slow') return `Slightly under target ${metric}, pick it up`;
+  if (zone === 'too_fast') return `Slow down, over target ${metric}`;
+  return `Back on target ${metric}`;
+}
+
 function selectWebVoice(gender: VoiceGender): SpeechSynthesisVoice | null {
   if (gender === 'system') return null;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;

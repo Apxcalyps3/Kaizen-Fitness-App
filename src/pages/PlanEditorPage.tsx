@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowUp,
   Link2,
   Minus,
@@ -65,6 +66,11 @@ export const PlanEditorPage: React.FC<PlanEditorPageProps> = ({
     existingPlan?.exercises.map((pe) => ({ ...pe })) ?? []
   );
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [swapTarget, setSwapTarget] = useState<{
+    entryId: string;
+    currentExerciseId: string;
+    muscleGroup: NonNullable<ReturnType<typeof getExerciseById>>['muscleGroup'];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const blocks = useMemo(
@@ -215,6 +221,21 @@ export const PlanEditorPage: React.FC<PlanEditorPageProps> = ({
                 Unlink
               </button>
             )}
+            <button
+              type="button"
+              onClick={() =>
+                setSwapTarget({
+                  entryId: pe.id,
+                  currentExerciseId: pe.exerciseId,
+                  muscleGroup: ex?.muscleGroup ?? 'Chest',
+                })
+              }
+              aria-label={`Swap ${ex?.name ?? 'exercise'}`}
+              title="Swap exercise"
+              className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 flex items-center justify-center"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => moveEntry(idx, -1)}
@@ -619,6 +640,29 @@ export const PlanEditorPage: React.FC<PlanEditorPageProps> = ({
           alreadyAddedIds={plannedExercises.map((pe) => pe.exerciseId)}
           onAdd={handleAddExercises}
           onClose={() => setPickerOpen(false)}
+        />
+      )}
+
+      {swapTarget && (
+        <ExercisePickerModal
+          exercises={exercises}
+          alreadyAddedIds={plannedExercises.map((pe) => pe.exerciseId)}
+          swapMode={{
+            currentExerciseId: swapTarget.currentExerciseId,
+            muscleGroup: swapTarget.muscleGroup,
+          }}
+          onSwapSelect={(newExerciseId) => {
+            setPlannedExercises((prev) =>
+              prev.map((pe) =>
+                pe.id === swapTarget.entryId
+                  ? { ...pe, exerciseId: newExerciseId }
+                  : pe
+              )
+            );
+            setSwapTarget(null);
+          }}
+          onAdd={() => {}}
+          onClose={() => setSwapTarget(null)}
         />
       )}
     </form>

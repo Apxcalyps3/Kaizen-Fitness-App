@@ -53,6 +53,15 @@ import {
   analyzePlanInsights,
   type PlanIntensity,
 } from '../utils/planInsights';
+import {
+  evaluateConcurrentInterference,
+  evaluateReadinessGate,
+} from '../utils/readinessGate';
+import {
+  clearWorkoutDraft,
+  loadWorkoutDraft,
+  type ActiveWorkoutDraft,
+} from '../utils/workoutDraft';
 
 interface HomePageProps {
   onStartWorkout: (planId: string) => void;
@@ -137,6 +146,10 @@ export const HomePage: React.FC<HomePageProps> = ({
     stepEntries,
     calorieLogs,
     weightEntries,
+    sleepLogs,
+    heartRateLogs,
+    vitalLogs,
+    outdoorRoutes,
     bodyProfile,
     settings,
     activeProgram,
@@ -155,6 +168,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     const dt = parseDateKey(todayKey);
     return { year: dt.getFullYear(), month: dt.getMonth() };
   });
+  const [resumeDraft, setResumeDraft] = useState<ActiveWorkoutDraft | null>(() =>
+    loadWorkoutDraft()
+  );
   const [zoomTarget, setZoomTarget] = useState<{
     title: string;
     subtitle?: string;
@@ -187,9 +203,48 @@ export const HomePage: React.FC<HomePageProps> = ({
     [calendarIndex, selectedDate]
   );
 
+  const readiness = useMemo(
+    () =>
+      evaluateReadinessGate({
+        sleepLogs,
+        heartRateLogs,
+        vitalLogs,
+        calorieLogs,
+        weightEntries,
+        bodyProfile,
+        todayKey,
+      }),
+    [sleepLogs, heartRateLogs, vitalLogs, calorieLogs, weightEntries, bodyProfile, todayKey]
+  );
+
+  const todayRoutes = useMemo(
+    () => outdoorRoutes.filter((r) => r.completedAt.slice(0, 10) === todayKey),
+    [outdoorRoutes, todayKey]
+  );
+
   const enrolledProgram = activeProgram
     ? getProgramById(activeProgram.programId)
     : undefined;
+
+  const concurrentAlert = useMemo(
+    () =>
+      evaluateConcurrentInterference({
+        todayPlans: selectedDate === todayKey ? selectedSummary.scheduledPlans : [],
+        todayRoutes,
+        bodyProfile,
+        difficulty: enrolledProgram?.difficulty ?? 'Intermediate',
+        getExerciseById,
+      }),
+    [
+      selectedDate,
+      todayKey,
+      selectedSummary.scheduledPlans,
+      todayRoutes,
+      bodyProfile,
+      enrolledProgram?.difficulty,
+      getExerciseById,
+    ]
+  );
   const enrolledProgress =
     enrolledProgram && activeProgram
       ? getProgramProgress(enrolledProgram, activeProgram)
@@ -393,10 +448,130 @@ export const HomePage: React.FC<HomePageProps> = ({
             )}
           </div>
         </div>
+
+        {resumeDraft && (
+          <div className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-500/15 border border-emerald-400/70 dark:border-emerald-500/40 p-3.5 flex items-center justify-between gap-2.5 shadow-xs">
+            <div className="min-w-0">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
+                Session in Progress
+              </div>
+              <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                {resumeDraft.planName}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  clearWorkoutDraft();
+                  setResumeDraft(null);
+                }}
+                className="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-white/[0.15] text-[11px] font-bold text-slate-600 dark:text-slate-300"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                onClick={() => onStartWorkout(resumeDraft.planId)}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink text-xs font-extrabold"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                Resume
+              </button>
+            </div>
+          </div>
+        )}
         <h2 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
           {greeting}
         </h2>
       </div>
+
+      {/* Biometric Readiness Gate Card */}
+      {readiness.hasData ? (
+        <section
+          aria-label="Daily readiness gate"
+          className={`rounded-2xl border p-3.5 space-y-2 shadow-xs ${
+            readiness.status === 'red'
+              ? 'bg-rose-50/80 dark:bg-rose-500/10 border-rose-300 dark:border-rose-500/35'
+              : readiness.status === 'amber'
+                ? 'bg-amber-50/80 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/35'
+                : 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`h-2.5 w-2.5 rounded-full shrink-0 ${
+                  readiness.status === 'red'
+                    ? 'bg-rose-700 dark:bg-rose-400'
+                    : readiness.status === 'amber'
+                      ? 'bg-amber-600 dark:bg-amber-400'
+                      : 'bg-emerald-700 dark:bg-emerald-400'
+                }`}
+              />
+              <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                {readiness.headline}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenBody(todayKey)}
+              className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 shrink-0"
+            >
+              Vitals
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {readiness.metrics.map((m) => (
+              <span
+                key={m.id}
+                title={m.detail}
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${
+                  m.status === 'red'
+                    ? 'bg-white/90 dark:bg-kaizen-surface border-rose-300 dark:border-rose-500/40 text-rose-800 dark:text-rose-300'
+                    : m.status === 'amber'
+                      ? 'bg-white/90 dark:bg-kaizen-surface border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300'
+                      : 'bg-white/90 dark:bg-kaizen-surface border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+                }`}
+              >
+                {m.label} {m.value}
+              </span>
+            ))}
+          </div>
+          <p className="text-[11px] leading-snug text-slate-700 dark:text-slate-200">
+            {readiness.recommendation}
+          </p>
+        </section>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onOpenBody(todayKey)}
+          className="w-full rounded-2xl border border-dashed border-slate-300 dark:border-white/[0.12] bg-white/70 dark:bg-kaizen-surface/70 px-3.5 py-2.5 flex items-center justify-between gap-2 text-left"
+        >
+          <span className="text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+            Log sleep, RHR, HRV, or protein for Readiness Gate
+          </span>
+          <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-400 shrink-0">
+            Open Body
+          </span>
+        </button>
+      )}
+
+      {concurrentAlert.level !== 'none' && (
+        <div
+          role="alert"
+          className={`rounded-2xl border p-3 text-xs space-y-0.5 ${
+            concurrentAlert.level === 'red'
+              ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/40 text-rose-900 dark:text-rose-200'
+              : 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+          }`}
+        >
+          <div className="font-bold">{concurrentAlert.headline}</div>
+          <p className="text-[11px] leading-snug opacity-90">
+            {concurrentAlert.recommendation}
+          </p>
+        </div>
+      )}
 
       {/* Weekly Progress Hero Card */}
       <section

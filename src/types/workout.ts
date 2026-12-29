@@ -152,7 +152,19 @@ export type NutritionGoal = 'cut' | 'maintain' | 'bulk';
 export type VoiceGender = 'male' | 'female' | 'system';
 export type MusicAppOption = 'spotify' | 'ytmusic' | 'applemusic' | 'none';
 export type WeightMode = 'total' | 'per_hand';
-export type OutdoorActivityType = 'run' | 'walk' | 'hike';
+export type OutdoorActivityType = 'run' | 'walk' | 'hike' | 'cycle';
+export type BloodType =
+  | 'A+'
+  | 'A-'
+  | 'B+'
+  | 'B-'
+  | 'AB+'
+  | 'AB-'
+  | 'O+'
+  | 'O-'
+  | 'unknown';
+
+export type HeartRateContext = 'resting' | 'active' | 'post_workout' | 'morning';
 
 export interface BodyProfile {
   displayName?: string;
@@ -164,8 +176,12 @@ export interface BodyProfile {
   activityLevel: ActivityLevel;
   goal: NutritionGoal;
   fitnessGoal?: NutritionGoal;
+  bloodType?: BloodType;
   dailyCalorieTarget: number;
   dailyProteinTarget: number;
+  dailyCarbsTarget?: number;
+  dailyFatTarget?: number;
+  dailyWaterTargetMl?: number;
   dailyStepTarget: number;
 }
 
@@ -173,6 +189,8 @@ export interface GpsPoint {
   lat: number;
   lng: number;
   timestamp: number;
+  accuracy?: number;
+  altitude?: number;
 }
 
 export interface OutdoorRoute {
@@ -184,8 +202,65 @@ export interface OutdoorRoute {
   durationSeconds: number;
   distanceKm: number;
   avgPaceMinPerKm: number | null;
+  avgSpeedKmh?: number | null;
   caloriesBurned: number;
   points: GpsPoint[];
+}
+
+export interface CyclingEntry {
+  date: string; // YYYY-MM-DD
+  distanceKm: number;
+  durationMinutes: number;
+  avgSpeedKmh: number;
+  caloriesBurned: number;
+  source?: 'gps' | 'manual';
+  updatedAt: string;
+}
+
+export interface BloodPressureLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  systolic: number;
+  diastolic: number;
+  pulseBpm?: number;
+  note?: string;
+}
+
+export interface HeartRateLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  bpm: number;
+  context: HeartRateContext;
+  note?: string;
+}
+
+export interface SleepLog {
+  id: string;
+  date: string; // YYYY-MM-DD (wake date)
+  bedTime: string; // HH:mm
+  wakeTime: string; // HH:mm
+  durationMinutes: number;
+  quality: 1 | 2 | 3 | 4 | 5;
+  note?: string;
+}
+
+export interface VitalLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  spo2Pct?: number;
+  temperatureC?: number;
+  bloodGlucoseMgDl?: number;
+  hrvMs?: number;
+  note?: string;
+}
+
+export interface WaterLogEntry {
+  date: string; // YYYY-MM-DD
+  amountMl: number;
+  updatedAt: string;
 }
 
 export interface ExercisePR {
@@ -293,6 +368,9 @@ export interface Exercise {
   isCustom?: boolean;
 }
 
+export type TrainingFocus = 'hypertrophy' | 'strength' | 'balanced';
+export type ProgressionRule = 'linear' | 'double' | 'dup';
+
 export interface PlannedExercise {
   id: string;
   exerciseId: string;
@@ -310,6 +388,9 @@ export interface PlannedExercise {
   repsRight?: string;
   weightMode?: WeightMode;
   strapWeightKg?: number;
+  targetRir?: string;
+  progressionRule?: ProgressionRule;
+  trainingFocus?: TrainingFocus;
 }
 
 export interface WorkoutPlan {
@@ -385,6 +466,10 @@ export interface AppSettings {
   restTimerNotificationEnabled: boolean;
   dailyCheckInEnabled: boolean;
   dailyCheckInTime: string; // HH:MM (24h)
+  sleepReminderEnabled: boolean;
+  sleepReminderTime: string; // HH:MM (24h)
+  sleepTargetHours: number;
+  dailyCyclingGoalKm: number;
   healthConnectAutoSync: boolean;
   syncSteps: boolean;
   syncWorkouts: boolean;
@@ -451,6 +536,14 @@ export interface ProgramEnrollment {
   completedDays: Record<number, ProgramCompletedDay>;
 }
 
+export type ConnectedAppSyncMethod = 'health_connect' | 'file_export' | 'csv_import';
+
+export interface ConnectedAppState {
+  enabled: boolean;
+  syncMethod: ConnectedAppSyncMethod;
+  lastSyncedAt?: string;
+}
+
 export interface FitnessState {
   exercises: Exercise[];
   plans: WorkoutPlan[];
@@ -462,9 +555,17 @@ export interface FitnessState {
   savedMeals: SavedMeal[];
   calorieLogs: CalorieLogEntry[];
   stepEntries: StepEntry[];
+  cyclingEntries: CyclingEntry[];
   outdoorRoutes: OutdoorRoute[];
+  bloodPressureLogs: BloodPressureLog[];
+  heartRateLogs: HeartRateLog[];
+  sleepLogs: SleepLog[];
+  vitalLogs: VitalLog[];
+  waterLogs: WaterLogEntry[];
+  connectedApps: Record<string, ConnectedAppState>;
   exercisePRs: Record<string, ExercisePR>;
   unlockedAchievements: UnlockedAchievement[];
+  seenAchievementIds: string[];
   favoriteExerciseIds: string[];
   activeProgram: ProgramEnrollment | null;
   customPrograms: WorkoutProgram[];

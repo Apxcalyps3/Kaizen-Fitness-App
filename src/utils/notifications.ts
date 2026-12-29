@@ -36,8 +36,8 @@ const WEEKDAY_TO_NOTIFICATION_ID: Record<string, number> = {
 };
 
 export const DAILY_CHECKIN_ID = 2001;
+export const SLEEP_REMINDER_ID = 2002;
 export const REST_TIMER_NOTIFICATION_ID = 3001;
-export const TEST_NOTIFICATION_ID = 3999;
 
 export const REMINDERS_CHANNEL_ID = 'kaizen-reminders';
 export const REST_TIMER_CHANNEL_ID = 'kaizen-rest-timer';
@@ -77,7 +77,13 @@ export function buildReminderScheduleSpecs(
     | 'workoutReminderTime'
     | 'dailyCheckInEnabled'
     | 'dailyCheckInTime'
-  >
+  > &
+    Partial<
+      Pick<
+        AppSettings,
+        'sleepReminderEnabled' | 'sleepReminderTime' | 'sleepTargetHours'
+      >
+    >
 ): ReminderScheduleSpec[] {
   const specs: ReminderScheduleSpec[] = [];
 
@@ -127,6 +133,26 @@ export function buildReminderScheduleSpecs(
       id: DAILY_CHECKIN_ID,
       title: 'Kaizen Daily Check-In',
       body: 'Log your weight, steps, and meals to keep your streak going.',
+      hour,
+      minute,
+      channelId: REMINDERS_CHANNEL_ID,
+    });
+  }
+
+  if (settings.sleepReminderEnabled) {
+    const { hour, minute } = parseTimeHHMM(
+      settings.sleepReminderTime ?? '22:30',
+      22,
+      30
+    );
+    const targetHrs = Math.max(
+      4,
+      Math.min(12, Math.round((settings.sleepTargetHours ?? 8) * 10) / 10)
+    );
+    specs.push({
+      id: SLEEP_REMINDER_ID,
+      title: 'Kaizen Sleep Reminder',
+      body: `Time to wind down for sleep — aim for ${targetHrs}h tonight.`,
       hour,
       minute,
       channelId: REMINDERS_CHANNEL_ID,
@@ -213,6 +239,7 @@ export async function syncScheduledReminders(
       notifications: [
         ...WORKOUT_REMINDER_IDS.map((id) => ({ id })),
         { id: DAILY_CHECKIN_ID },
+        { id: SLEEP_REMINDER_ID },
       ],
     });
 
@@ -293,76 +320,4 @@ export async function cancelRestCompleteNotification(): Promise<void> {
   } catch {
     // Ignore safely.
   }
-}
-
-export async function sendTestNotification(): Promise<{
-  ok: boolean;
-  mode: 'native' | 'browser' | 'toast';
-  message: string;
-}> {
-  if (isNativeNotificationsAvailable()) {
-    try {
-      let permission = await getNotificationPermissionStatus();
-      if (permission !== 'granted') {
-        permission = await requestNotificationPermission();
-      }
-      if (permission !== 'granted') {
-        return {
-          ok: false,
-          mode: 'native',
-          message: 'Notification permission denied on device.',
-        };
-      }
-      await ensureNotificationChannels();
-      await LocalNotifications.schedule({
-        notifications: [
-          {
-            id: TEST_NOTIFICATION_ID,
-            title: 'Kaizen Test Alert',
-            body: 'Workout reminders & rest alerts are ready!',
-            channelId: REMINDERS_CHANNEL_ID,
-            schedule: {
-              at: new Date(Date.now() + 1000),
-              allowWhileIdle: true,
-            },
-          },
-        ],
-      });
-      return {
-        ok: true,
-        mode: 'native',
-        message: 'Test notification sent!',
-      };
-    } catch {
-      return {
-        ok: false,
-        mode: 'native',
-        message: 'Could not send native test notification.',
-      };
-    }
-  }
-
-  try {
-    if (
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'granted'
-    ) {
-      new Notification('Kaizen', {
-        body: 'Reminders & rest alerts are working!',
-      });
-      return {
-        ok: true,
-        mode: 'browser',
-        message: 'Browser test notification sent!',
-      };
-    }
-  } catch {
-    // Fall back to toast message below.
-  }
-
-  return {
-    ok: true,
-    mode: 'toast',
-    message: 'Localhost preview: notifications work natively in the Android APK.',
-  };
 }

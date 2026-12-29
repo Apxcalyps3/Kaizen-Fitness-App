@@ -3,13 +3,13 @@ import { DEFAULT_SETTINGS } from '../data/exercises';
 import type { WorkoutPlan } from '../types/workout';
 import {
   DAILY_CHECKIN_ID,
+  SLEEP_REMINDER_ID,
   WEEKDAY_TO_CAPACITOR_DAY,
   buildReminderScheduleSpecs,
   cancelRestCompleteNotification,
   getNotificationPermissionStatus,
   parseTimeHHMM,
   scheduleRestCompleteNotification,
-  sendTestNotification,
   syncScheduledReminders,
 } from './notifications';
 
@@ -63,10 +63,18 @@ describe('notifications utilities', () => {
       workoutReminderTime: '17:45',
       dailyCheckInEnabled: true,
       dailyCheckInTime: '21:15',
+      sleepReminderEnabled: true,
+      sleepReminderTime: '22:30',
+      sleepTargetHours: 8,
     });
 
-    // Mon, Thu (grouped), Sun + Daily Check-In = 4 notifications
-    expect(specs).toHaveLength(4);
+    // Mon, Thu (grouped), Sun + Daily Check-In + Sleep Reminder = 5 notifications
+    expect(specs).toHaveLength(5);
+
+    const sleep = specs.find((s) => s.id === SLEEP_REMINDER_ID);
+    expect(sleep?.hour).toBe(22);
+    expect(sleep?.minute).toBe(30);
+    expect(sleep?.body).toContain('8h');
 
     const mon = specs.find((s) => s.weekday === WEEKDAY_TO_CAPACITOR_DAY.Mon);
     expect(mon?.hour).toBe(17);
@@ -101,9 +109,5 @@ describe('notifications utilities', () => {
       scheduleRestCompleteNotification(60, 'Push-Ups')
     ).resolves.toBeUndefined();
     await expect(cancelRestCompleteNotification()).resolves.toBeUndefined();
-
-    const testResult = await sendTestNotification();
-    expect(testResult.ok).toBe(true);
-    expect(testResult.mode).toBe('toast');
   });
 });

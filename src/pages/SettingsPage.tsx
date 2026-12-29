@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Bell,
+  ChevronDown,
   Download,
   ExternalLink,
+  Layers,
   Mic,
   Moon,
   RefreshCw,
@@ -17,14 +19,20 @@ import { useFitnessStore } from '../store/useFitnessStore';
 import {
   EQUIPMENT_LIST,
   REST_PRESETS,
+  type ConnectedAppSyncMethod,
   type MusicAppOption,
+  type TimeFormat,
   type VoiceGender,
 } from '../types/workout';
 import {
   type HealthConnectPermissionStatus,
   type HealthConnectStatus,
   type HealthConnectSyncCategory,
+  fetchRecentBloodPressure,
+  fetchRecentHeartRate,
+  fetchRecentHrv,
   fetchRecentNutritionSummary,
+  fetchRecentSleepSessions,
   fetchRecentSteps,
   fetchRecentWeightEntries,
   getHealthConnectStatus,
@@ -37,17 +45,204 @@ import {
   type NotificationPermissionState,
   getNotificationPermissionStatus,
   requestNotificationPermission,
-  sendTestNotification,
 } from '../utils/notifications';
+import { STRAVA_UPLOAD_URL } from '../utils/stravaExport';
+import { type ParseWorkoutCsvResult, parseWorkoutCsv } from '../utils/workoutImport';
+import { formatLoggedTime } from '../utils/deviceStatus';
+
+interface IntegrationAppDef {
+  id: string;
+  name: string;
+  syncMethod: ConnectedAppSyncMethod;
+  badge: string;
+  description: string;
+}
+
+interface IntegrationCategoryDef {
+  id: string;
+  title: string;
+  apps: IntegrationAppDef[];
+}
+
+const INTEGRATION_CATEGORIES: IntegrationCategoryDef[] = [
+  {
+    id: 'cardio_outdoor',
+    title: 'Cardio & Outdoor',
+    apps: [
+      {
+        id: 'strava',
+        name: 'Strava',
+        syncMethod: 'file_export',
+        badge: 'GPX / TCX · Health Connect',
+        description: 'Export GPX/TCX from saved routes or auto-sync via Health Connect.',
+      },
+      {
+        id: 'garmin',
+        name: 'Garmin Connect',
+        syncMethod: 'file_export',
+        badge: 'GPX / TCX Export',
+        description: 'Upload Kaizen TCX/GPX files or share vitals via Health Connect.',
+      },
+      {
+        id: 'komoot',
+        name: 'Komoot',
+        syncMethod: 'file_export',
+        badge: 'GPX / TCX Export',
+        description: 'Export outdoor routes as GPX to plan and review trails.',
+      },
+      {
+        id: 'alltrails',
+        name: 'AllTrails',
+        syncMethod: 'file_export',
+        badge: 'GPX / TCX Export',
+        description: 'Export hikes and trail runs as GPX files offline.',
+      },
+      {
+        id: 'nike_run_club',
+        name: 'Nike Run Club',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Sync running sessions and steps through Android Health Connect.',
+      },
+      {
+        id: 'intervals_runalyze',
+        name: 'Intervals.icu / Runalyze',
+        syncMethod: 'file_export',
+        badge: 'GPX / TCX Export',
+        description: 'Export TCX/GPX activities for load and endurance analysis.',
+      },
+    ],
+  },
+  {
+    id: 'wearables_readiness',
+    title: 'Wearables & Readiness',
+    apps: [
+      {
+        id: 'samsung_health',
+        name: 'Samsung Health',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Sync steps, sleep, resting HR, HRV & workouts.',
+      },
+      {
+        id: 'oura',
+        name: 'Oura',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Pull sleep duration, resting HR & nocturnal HRV for Readiness.',
+      },
+      {
+        id: 'whoop',
+        name: 'WHOOP',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Pull sleep & HRV recovery data through Health Connect.',
+      },
+      {
+        id: 'fitbit_google_fit',
+        name: 'Fitbit / Google Fit',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Two-way steps, weight, sleep & heart rate via Health Connect.',
+      },
+      {
+        id: 'polar_zepp',
+        name: 'Polar / Zepp',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Pull sleep, resting HR & workouts via Health Connect.',
+      },
+    ],
+  },
+  {
+    id: 'smart_scales',
+    title: 'Smart Scales',
+    apps: [
+      {
+        id: 'withings',
+        name: 'Withings',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Sync body weight & blood pressure measurements.',
+      },
+      {
+        id: 'renpho',
+        name: 'Renpho',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Pull daily weigh-ins through Health Connect.',
+      },
+      {
+        id: 'xiaomi_mi_fitness',
+        name: 'Xiaomi Mi Fitness',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Sync weight, steps & sleep via Health Connect.',
+      },
+    ],
+  },
+  {
+    id: 'nutrition_lifting',
+    title: 'Nutrition & Lifting Logs',
+    apps: [
+      {
+        id: 'cronometer',
+        name: 'Cronometer',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Share daily calories, protein, carbs & fat.',
+      },
+      {
+        id: 'myfitnesspal',
+        name: 'MyFitnessPal',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Sync daily nutrition summaries via Health Connect.',
+      },
+      {
+        id: 'macrofactor',
+        name: 'MacroFactor',
+        syncMethod: 'health_connect',
+        badge: 'via Health Connect',
+        description: 'Pull nutrition logs & weight trends via Health Connect.',
+      },
+      {
+        id: 'strong_hevy',
+        name: 'Strong / Hevy',
+        syncMethod: 'csv_import',
+        badge: 'CSV Import',
+        description: 'Import historical workout logs offline from Strong or Hevy CSV exports.',
+      },
+    ],
+  },
+];
+
+function formatDateTimeWithPref(iso: string | undefined, timeFormat: TimeFormat): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  const datePart = dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const timePart = formatLoggedTime(iso, timeFormat);
+  return timePart ? `${datePart}, ${timePart}` : datePart;
+}
 
 export const SettingsPage: React.FC = () => {
   const {
+    exercises,
     plans,
     settings,
+    connectedApps,
     updateSettings,
+    toggleConnectedApp,
+    markAppSynced,
+    importWorkoutLogs,
     syncHealthConnectSteps,
     syncHealthConnectWeight,
     syncHealthConnectNutrition,
+    syncHealthConnectSleep,
+    syncHealthConnectHeartRate,
+    syncHealthConnectHrv,
+    syncHealthConnectBloodPressure,
     exportData,
     importData,
     resetData,
@@ -56,11 +251,15 @@ export const SettingsPage: React.FC = () => {
     restoreAutoBackup,
   } = useFitnessStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [integrationsExpanded, setIntegrationsExpanded] = useState(false);
+  const [integrationsFilter, setIntegrationsFilter] = useState<'all' | 'connected'>('all');
+  const [csvPreview, setCsvPreview] = useState<ParseWorkoutCsvResult | null>(null);
   const [notifPermission, setNotifPermission] =
     useState<NotificationPermissionState>('web_only');
   const [hcStatus, setHcStatus] = useState<HealthConnectStatus>({
@@ -134,6 +333,7 @@ export const SettingsPage: React.FC = () => {
       let stepsCount = 0;
       let weightCount = 0;
       let nutritionCount = 0;
+      let vitalsCount = 0;
 
       if (settings.syncSteps && perms.steps) {
         const days = await fetchRecentSteps(14);
@@ -151,6 +351,26 @@ export const SettingsPage: React.FC = () => {
         nutritionCount = syncHealthConnectNutrition(nutritionDays);
       }
 
+      const [sleepSessions, hrEntries, hrvEntries, bpEntries] = await Promise.all([
+        fetchRecentSleepSessions(14),
+        fetchRecentHeartRate(14),
+        fetchRecentHrv(14),
+        fetchRecentBloodPressure(14),
+      ]);
+      vitalsCount += syncHealthConnectSleep(sleepSessions);
+      vitalsCount += syncHealthConnectHeartRate(hrEntries);
+      vitalsCount += syncHealthConnectHrv(hrvEntries);
+      vitalsCount += syncHealthConnectBloodPressure(bpEntries);
+
+      const syncedAt = new Date().toISOString();
+      for (const cat of INTEGRATION_CATEGORIES) {
+        for (const app of cat.apps) {
+          if (app.syncMethod === 'health_connect' && connectedApps[app.id]?.enabled) {
+            markAppSynced(app.id, 'health_connect', syncedAt);
+          }
+        }
+      }
+
       if (!perms.steps && !perms.workouts && !perms.weight && !perms.nutrition) {
         setStatusMessage({
           type: 'error',
@@ -159,7 +379,7 @@ export const SettingsPage: React.FC = () => {
       } else {
         setStatusMessage({
           type: 'success',
-          text: `Synced ${stepsCount} step days, ${weightCount} weights & ${nutritionCount} nutrition logs.`,
+          text: `Synced ${stepsCount} step days, ${weightCount} weights, ${nutritionCount} nutrition & ${vitalsCount} vital logs.`,
         });
       }
     } catch {
@@ -198,6 +418,7 @@ export const SettingsPage: React.FC = () => {
       | 'workoutRemindersEnabled'
       | 'restTimerNotificationEnabled'
       | 'dailyCheckInEnabled'
+      | 'sleepReminderEnabled'
   ) => {
     const nextValue = !settings[key];
     updateSettings({ [key]: nextValue });
@@ -205,18 +426,6 @@ export const SettingsPage: React.FC = () => {
       const updated = await requestNotificationPermission();
       setNotifPermission(updated);
     }
-  };
-
-  const handleSendTestNotification = async () => {
-    const result = await sendTestNotification();
-    if (result.mode === 'native') {
-      const updated = await getNotificationPermissionStatus();
-      setNotifPermission(updated);
-    }
-    setStatusMessage({
-      type: result.ok ? 'success' : 'error',
-      text: result.message,
-    });
   };
 
   const handleExport = () => {
@@ -231,6 +440,47 @@ export const SettingsPage: React.FC = () => {
     URL.revokeObjectURL(url);
     setStatusMessage({ type: 'success', text: 'Backup exported successfully.' });
   };
+
+  const handleCsvFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseWorkoutCsv(text, exercises);
+      setCsvPreview(parsed);
+      if (parsed.errors.length > 0 && parsed.logs.length === 0) {
+        setStatusMessage({
+          type: 'error',
+          text: parsed.errors[0],
+        });
+      }
+    } catch {
+      setStatusMessage({ type: 'error', text: 'Could not read the selected CSV file.' });
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleConfirmCsvImport = () => {
+    if (!csvPreview || csvPreview.logs.length === 0) return;
+    const imported = importWorkoutLogs(csvPreview.logs);
+    markAppSynced('strong_hevy', 'csv_import');
+    setCsvPreview(null);
+    setStatusMessage({
+      type: 'success',
+      text:
+        imported > 0
+          ? `Imported ${imported} workout session${imported === 1 ? '' : 's'} into History!`
+          : 'All workouts in that CSV were already imported.',
+    });
+  };
+
+  const connectedCount = INTEGRATION_CATEGORIES.reduce(
+    (sum, cat) =>
+      sum + cat.apps.filter((app) => Boolean(connectedApps[app.id]?.enabled)).length,
+    0
+  );
+  const timeFormat: TimeFormat = settings.timeFormat ?? '12h';
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -686,14 +936,73 @@ export const SettingsPage: React.FC = () => {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleSendTestNotification}
-          className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/35 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-xs font-bold text-emerald-900 dark:text-emerald-300 min-h-[42px] transition-colors"
-        >
-          <Bell className="h-3.5 w-3.5" />
-          Send Test
-        </button>
+        {/* Sleep Reminder */}
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.sleepReminderEnabled}
+            onClick={() => handleToggleReminderSetting('sleepReminderEnabled')}
+            className="w-full flex items-center justify-between gap-3 text-left"
+          >
+            <div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Moon className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                Sleep Reminder
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Daily bedtime alert aiming for {settings.sleepTargetHours ?? 8}h sleep
+              </div>
+            </div>
+            <div
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                settings.sleepReminderEnabled
+                  ? 'bg-emerald-800 dark:bg-emerald-500'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <div
+                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                  settings.sleepReminderEnabled ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </div>
+          </button>
+          {settings.sleepReminderEnabled && (
+            <div className="grid grid-cols-2 gap-2 pl-0.5">
+              <label className="text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
+                <span>Bedtime</span>
+                <input
+                  type="time"
+                  value={settings.sleepReminderTime ?? '22:30'}
+                  onChange={(e) =>
+                    updateSettings({ sleepReminderTime: e.target.value })
+                  }
+                  className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+                />
+              </label>
+              <label className="text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
+                <span>Target (h)</span>
+                <input
+                  type="number"
+                  min={4}
+                  max={12}
+                  step={0.5}
+                  value={settings.sleepTargetHours ?? 8}
+                  onChange={(e) =>
+                    updateSettings({
+                      sleepTargetHours: Math.max(
+                        4,
+                        Math.min(12, Number(e.target.value) || 8)
+                      ),
+                    })
+                  }
+                  className="w-16 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2 py-1 text-xs font-semibold text-center text-slate-900 dark:text-white"
+                />
+              </label>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Voice Coach, Music & Equipment Preferences */}
@@ -998,6 +1307,272 @@ export const SettingsPage: React.FC = () => {
         </p>
       </div>
 
+      {/* Other Integrations (Collapsible Dropdown) */}
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl shadow-xs overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={integrationsExpanded}
+          onClick={() => setIntegrationsExpanded((prev) => !prev)}
+          className="w-full p-4 flex items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-800 dark:text-emerald-400 shrink-0">
+              <Layers className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                Other Integrations
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                Strava, wearables, smart scales &amp; CSV import
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-300 tabular-nums">
+              {connectedCount} connected
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-slate-500 dark:text-slate-400 transition-transform duration-200 ${
+                integrationsExpanded ? 'rotate-180' : ''
+              }`}
+            />
+          </div>
+        </button>
+
+        {integrationsExpanded && (
+          <div className="px-4 pb-4 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-4">
+            {/* Hidden Strong / Hevy CSV File Input */}
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => void handleCsvFileSelected(e)}
+              className="hidden"
+            />
+
+            {/* Filter Pills */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Manage Connected Apps
+              </span>
+              <div className="grid grid-cols-2 bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] rounded-full p-0.5">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'connected', label: 'Connected' },
+                  ] as const
+                ).map((pill) => {
+                  const active = integrationsFilter === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setIntegrationsFilter(pill.id)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                        active
+                          ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* CSV Import Preview */}
+            {csvPreview && csvPreview.logs.length > 0 && (
+              <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 p-3 space-y-2">
+                <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                  {csvPreview.logs.length} workout{csvPreview.logs.length === 1 ? '' : 's'} ·{' '}
+                  {csvPreview.logs.reduce(
+                    (sum, l) => sum + l.entries.reduce((s, e) => s + e.sets.length, 0),
+                    0
+                  )}{' '}
+                  sets ready
+                </div>
+                <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                  Matched {csvPreview.matchedExercises} Kaizen exercise
+                  {csvPreview.matchedExercises === 1 ? '' : 's'}
+                  {csvPreview.skippedRows > 0
+                    ? ` · ${csvPreview.skippedRows} row${csvPreview.skippedRows === 1 ? '' : 's'} skipped`
+                    : ''}
+                  .
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCsvPreview(null)}
+                    className="py-2 rounded-xl border border-emerald-300 dark:border-emerald-500/40 bg-white dark:bg-kaizen-surface text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmCsvImport}
+                    className="py-2 rounded-xl bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink text-[11px] font-extrabold"
+                  >
+                    Confirm Import
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Category Lists */}
+            {integrationsFilter === 'connected' && connectedCount === 0 ? (
+              <div className="rounded-2xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.06] p-4 text-center space-y-1">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  No apps connected yet
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Switch to All to enable Strava, wearables, smart scales, or Strong / Hevy CSV import.
+                </p>
+              </div>
+            ) : (
+              INTEGRATION_CATEGORIES.map((category) => {
+                const visibleApps =
+                  integrationsFilter === 'connected'
+                    ? category.apps.filter((a) => Boolean(connectedApps[a.id]?.enabled))
+                    : category.apps;
+                if (visibleApps.length === 0) return null;
+
+                return (
+                  <div key={category.id} className="space-y-2">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      {category.title}
+                    </div>
+                    <div className="rounded-2xl border border-slate-200 dark:border-white/[0.07] bg-slate-50/70 dark:bg-kaizen-inset divide-y divide-slate-200 dark:divide-white/[0.06] overflow-hidden">
+                      {visibleApps.map((app) => {
+                        const conn = connectedApps[app.id];
+                        const isEnabled = Boolean(conn?.enabled);
+                        const lastSyncText = conn?.lastSyncedAt
+                          ? formatDateTimeWithPref(conn.lastSyncedAt, timeFormat)
+                          : '';
+
+                        return (
+                          <div key={app.id} className="p-3 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                                    {app.name}
+                                  </span>
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-300">
+                                    {app.badge}
+                                  </span>
+                                </div>
+                                {lastSyncText && (
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                    Last synced: {lastSyncText}
+                                  </div>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={isEnabled}
+                                aria-label={`Connect ${app.name}`}
+                                onClick={() =>
+                                  toggleConnectedApp(app.id, !isEnabled, app.syncMethod)
+                                }
+                                className={`w-10 h-5.5 rounded-full p-0.5 transition-colors shrink-0 mt-0.5 ${
+                                  isEnabled
+                                    ? 'bg-emerald-800 dark:bg-emerald-500'
+                                    : 'bg-slate-300 dark:bg-slate-700'
+                                }`}
+                              >
+                                <div
+                                  className={`h-4.5 w-4.5 rounded-full bg-white shadow-xs transition-transform ${
+                                    isEnabled ? 'translate-x-4.5' : 'translate-x-0'
+                                  }`}
+                                />
+                              </button>
+                            </div>
+
+                            {isEnabled && (
+                              <div className="pt-1.5 border-t border-slate-200/70 dark:border-white/[0.05] space-y-2">
+                                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                                  {app.description}
+                                </p>
+
+                                {app.id === 'strava' && (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    <a
+                                      href={STRAVA_UPLOAD_URL}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink text-[11px] font-bold"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                      Open Strava Upload
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleManageConnectedApps()}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-white/[0.1] bg-white dark:bg-kaizen-surface text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                                    >
+                                      Health Connect Settings
+                                    </button>
+                                  </div>
+                                )}
+
+                                {app.id === 'strong_hevy' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => csvInputRef.current?.click()}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink text-[11px] font-bold"
+                                  >
+                                    <Upload className="h-3 w-3" />
+                                    Import Workout CSV
+                                  </button>
+                                )}
+
+                                {app.syncMethod === 'health_connect' && (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={hcSyncing}
+                                      onClick={() => void handleSyncNow()}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink text-[11px] font-bold disabled:opacity-60"
+                                    >
+                                      <RefreshCw
+                                        className={`h-3 w-3 ${hcSyncing ? 'animate-spin' : ''}`}
+                                      />
+                                      Sync Now
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleManageConnectedApps()}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-white/[0.1] bg-white dark:bg-kaizen-surface text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                      Health Connect Settings
+                                    </button>
+                                  </div>
+                                )}
+
+                                {app.syncMethod === 'file_export' && app.id !== 'strava' && (
+                                  <div className="text-[10px] font-medium text-emerald-800 dark:text-emerald-300">
+                                    Tip: Tap any saved route in Body → Steps to export GPX or TCX.
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Backup & Restore */}
       <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3.5 shadow-xs">
         <div>
@@ -1026,7 +1601,7 @@ export const SettingsPage: React.FC = () => {
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 {settings.lastAutoBackupAt
-                  ? `Last snapshot: ${new Date(settings.lastAutoBackupAt).toLocaleString()}`
+                  ? `Last snapshot: ${formatDateTimeWithPref(settings.lastAutoBackupAt, timeFormat)}`
                   : 'Pending first snapshot'}
               </div>
             </div>
@@ -1179,7 +1754,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       <p className="text-center text-[11px] text-slate-400 dark:text-slate-500 pt-1">
-        Kaizen v1.5.0 · 100% Offline-First
+        Kaizen · 100% Offline-First
       </p>
     </div>
   );

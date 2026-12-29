@@ -66,7 +66,7 @@ export const FoodSearchPicker: React.FC<FoodSearchPickerProps> = ({
   onSaveOnlineMeal,
   onToggleFavoriteMeal,
   onDeleteMeal,
-  placeholder = 'Search 190+ foods to auto-fill macros...',
+  placeholder = 'Search 190+ foods...',
 }) => {
   const [query, setQuery] = useState('');
   const [macroFilter, setMacroFilter] = useState<MacroFilter>('all');

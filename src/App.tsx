@@ -1,21 +1,42 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { HelpCircle, Settings, Trophy } from 'lucide-react';
-import { AboutHelpModal } from './components/AboutHelpModal';
 import { AchievementsModal } from './components/AchievementsModal';
 import { Layout, type NavTab } from './components/Layout';
-import { ActiveWorkoutPage } from './pages/ActiveWorkoutPage';
-import { BodyPage } from './pages/BodyPage';
-import { ExercisesPage } from './pages/ExercisesPage';
-import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
-import { PlanEditorPage } from './pages/PlanEditorPage';
 import { PlansPage } from './pages/PlansPage';
-import { SettingsPage } from './pages/SettingsPage';
 import { FitnessProvider, useFitnessStore } from './store/useFitnessStore';
 import type { WorkoutPlan } from './types/workout';
 import { syncScheduledReminders } from './utils/notifications';
+
+const AboutHelpModal = lazy(() =>
+  import('./components/AboutHelpModal').then((m) => ({ default: m.AboutHelpModal }))
+);
+const ActiveWorkoutPage = lazy(() =>
+  import('./pages/ActiveWorkoutPage').then((m) => ({ default: m.ActiveWorkoutPage }))
+);
+const BodyPage = lazy(() =>
+  import('./pages/BodyPage').then((m) => ({ default: m.BodyPage }))
+);
+const ExercisesPage = lazy(() =>
+  import('./pages/ExercisesPage').then((m) => ({ default: m.ExercisesPage }))
+);
+const HistoryPage = lazy(() =>
+  import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage }))
+);
+const PlanEditorPage = lazy(() =>
+  import('./pages/PlanEditorPage').then((m) => ({ default: m.PlanEditorPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+
+const LazyFallback: React.FC = () => (
+  <div className="py-12 flex items-center justify-center">
+    <div className="h-7 w-7 rounded-full border-2 border-emerald-200 dark:border-emerald-500/25 border-t-emerald-800 dark:border-t-emerald-400 animate-spin" />
+  </div>
+);
 
 type Screen =
   | { mode: 'tab'; tab: NavTab }
@@ -30,7 +51,11 @@ type Screen =
     };
 
 const KaizenApp: React.FC = () => {
-  const { settings, plans, unlockedAchievements } = useFitnessStore();
+  const { settings, plans, unlockedAchievements, seenAchievementIds } =
+    useFitnessStore();
+  const unreadAchievementsCount = unlockedAchievements.filter(
+    (a) => !seenAchievementIds.includes(a.id)
+  ).length;
   const [screen, setScreen] = useState<Screen>({ mode: 'tab', tab: 'home' });
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [aboutHelpOpen, setAboutHelpOpen] = useState(false);
@@ -138,9 +163,9 @@ const KaizenApp: React.FC = () => {
         className="relative h-11 w-11 rounded-full flex items-center justify-center transition-all bg-slate-100/90 dark:bg-kaizen-elevated border border-slate-200/80 dark:border-white/[0.08] text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/15"
       >
         <Trophy className="h-5 w-5" />
-        {unlockedAchievements.length > 0 && (
+        {unreadAchievementsCount > 0 && (
           <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-extrabold leading-[18px] text-center shadow-xs">
-            {unlockedAchievements.length}
+            {unreadAchievementsCount}
           </span>
         )}
       </button>
@@ -247,45 +272,51 @@ const KaizenApp: React.FC = () => {
         />
       )}
 
-      {screen.mode === 'tab' && screen.tab === 'exercises' && <ExercisesPage />}
-      {screen.mode === 'tab' && screen.tab === 'body' && (
-        <BodyPage initialDate={bodyTargetDate} />
-      )}
-      {screen.mode === 'tab' && screen.tab === 'history' && (
-        <HistoryPage initialExpandedLogId={historyExpandedLogId} />
-      )}
-      {screen.mode === 'settings' && <SettingsPage />}
+      <Suspense fallback={<LazyFallback />}>
+        {screen.mode === 'tab' && screen.tab === 'exercises' && <ExercisesPage />}
+        {screen.mode === 'tab' && screen.tab === 'body' && (
+          <BodyPage initialDate={bodyTargetDate} />
+        )}
+        {screen.mode === 'tab' && screen.tab === 'history' && (
+          <HistoryPage initialExpandedLogId={historyExpandedLogId} />
+        )}
+        {screen.mode === 'settings' && <SettingsPage />}
 
-      {screen.mode === 'editor' && (
-        <PlanEditorPage
-          planId={screen.planId}
-          onCancel={() => setScreen({ mode: 'tab', tab: 'plans' })}
-          onSaved={() => setScreen({ mode: 'tab', tab: 'plans' })}
-        />
-      )}
+        {screen.mode === 'editor' && (
+          <PlanEditorPage
+            planId={screen.planId}
+            onCancel={() => setScreen({ mode: 'tab', tab: 'plans' })}
+            onSaved={() => setScreen({ mode: 'tab', tab: 'plans' })}
+          />
+        )}
 
-      {screen.mode === 'workout' && (
-        <ActiveWorkoutPage
-          planId={screen.planId}
-          overridePlan={screen.overridePlan}
-          programContext={screen.programContext}
-          onExit={() =>
-            setScreen({ mode: 'tab', tab: screen.returnTab ?? 'plans' })
-          }
-          onGoHistory={() => {
-            setHistoryExpandedLogId(null);
-            setScreen({ mode: 'tab', tab: 'history' });
-          }}
-        />
-      )}
+        {screen.mode === 'workout' && (
+          <ActiveWorkoutPage
+            planId={screen.planId}
+            overridePlan={screen.overridePlan}
+            programContext={screen.programContext}
+            onExit={() =>
+              setScreen({ mode: 'tab', tab: screen.returnTab ?? 'plans' })
+            }
+            onGoHistory={() => {
+              setHistoryExpandedLogId(null);
+              setScreen({ mode: 'tab', tab: 'history' });
+            }}
+          />
+        )}
+      </Suspense>
       <AchievementsModal
         isOpen={achievementsOpen}
         onClose={() => setAchievementsOpen(false)}
       />
-      <AboutHelpModal
-        isOpen={aboutHelpOpen}
-        onClose={() => setAboutHelpOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {aboutHelpOpen && (
+          <AboutHelpModal
+            isOpen={aboutHelpOpen}
+            onClose={() => setAboutHelpOpen(false)}
+          />
+        )}
+      </Suspense>
     </Layout>
   );
 };

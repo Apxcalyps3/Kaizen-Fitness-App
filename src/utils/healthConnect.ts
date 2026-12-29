@@ -44,6 +44,39 @@ export interface HealthConnectNutritionDay {
   fat?: number;
 }
 
+export interface HealthConnectSleepSession {
+  date: string; // YYYY-MM-DD (wake date)
+  bedTime: string; // HH:mm
+  wakeTime: string; // HH:mm
+  durationMinutes: number;
+  quality?: 1 | 2 | 3 | 4 | 5;
+  source?: string;
+}
+
+export interface HealthConnectHeartRateEntry {
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  bpm: number;
+  context?: 'resting' | 'active' | 'post_workout' | 'morning';
+  source?: string;
+}
+
+export interface HealthConnectHrvEntry {
+  date: string; // YYYY-MM-DD
+  time?: string; // HH:mm
+  hrvMs: number;
+  source?: string;
+}
+
+export interface HealthConnectBloodPressureEntry {
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  systolic: number;
+  diastolic: number;
+  pulseBpm?: number;
+  source?: string;
+}
+
 export interface WriteWorkoutPayload {
   title: string;
   startedAt: string;
@@ -95,6 +128,22 @@ interface HealthConnectNative {
     endDate: string;
   }): Promise<{ days: HealthConnectNutritionDay[] }>;
   writeNutritionEntry(payload: WriteNutritionPayload): Promise<{ written: boolean }>;
+  readSleepSessions?(options: {
+    startDate: string;
+    endDate: string;
+  }): Promise<{ sessions: HealthConnectSleepSession[] }>;
+  readRestingHeartRate?(options: {
+    startDate: string;
+    endDate: string;
+  }): Promise<{ entries: HealthConnectHeartRateEntry[] }>;
+  readHrvEntries?(options: {
+    startDate: string;
+    endDate: string;
+  }): Promise<{ entries: HealthConnectHrvEntry[] }>;
+  readBloodPressureEntries?(options: {
+    startDate: string;
+    endDate: string;
+  }): Promise<{ entries: HealthConnectBloodPressureEntry[] }>;
   openHealthConnectSettings(): Promise<{ opened: boolean }>;
 }
 
@@ -347,4 +396,225 @@ export async function openHealthConnectSettings(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export async function readSleepSessions(
+  startDate: string,
+  endDate: string
+): Promise<HealthConnectSleepSession[]> {
+  if (
+    !isHealthConnectPlatform() ||
+    typeof HealthConnectNativePlugin.readSleepSessions !== 'function'
+  ) {
+    return [];
+  }
+  try {
+    const res = await HealthConnectNativePlugin.readSleepSessions({
+      startDate,
+      endDate,
+    });
+    if (!Array.isArray(res?.sessions)) return [];
+    return res.sessions
+      .filter(
+        (s): s is HealthConnectSleepSession =>
+          Boolean(s) &&
+          typeof s.date === 'string' &&
+          typeof s.bedTime === 'string' &&
+          HHMM_RE.test(s.bedTime) &&
+          typeof s.wakeTime === 'string' &&
+          HHMM_RE.test(s.wakeTime) &&
+          typeof s.durationMinutes === 'number' &&
+          Number.isFinite(s.durationMinutes) &&
+          s.durationMinutes > 0
+      )
+      .map((s) => {
+        const rawQ = Number(s.quality);
+        const quality: 1 | 2 | 3 | 4 | 5 | undefined =
+          Number.isFinite(rawQ) && rawQ >= 1 && rawQ <= 5
+            ? (Math.round(rawQ) as 1 | 2 | 3 | 4 | 5)
+            : undefined;
+        return {
+          date: s.date,
+          bedTime: s.bedTime,
+          wakeTime: s.wakeTime,
+          durationMinutes: Math.max(15, Math.min(1440, Math.round(s.durationMinutes))),
+          quality,
+          source: typeof s.source === 'string' ? s.source : undefined,
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchRecentSleepSessions(
+  days = 14,
+  todayKey = getLocalDateKey()
+): Promise<HealthConnectSleepSession[]> {
+  const keys = getLastNDateKeys(days, todayKey);
+  if (keys.length === 0) return [];
+  return readSleepSessions(keys[0], keys[keys.length - 1]);
+}
+
+export async function readRestingHeartRate(
+  startDate: string,
+  endDate: string
+): Promise<HealthConnectHeartRateEntry[]> {
+  if (
+    !isHealthConnectPlatform() ||
+    typeof HealthConnectNativePlugin.readRestingHeartRate !== 'function'
+  ) {
+    return [];
+  }
+  try {
+    const res = await HealthConnectNativePlugin.readRestingHeartRate({
+      startDate,
+      endDate,
+    });
+    if (!Array.isArray(res?.entries)) return [];
+    return res.entries
+      .filter(
+        (e): e is HealthConnectHeartRateEntry =>
+          Boolean(e) &&
+          typeof e.date === 'string' &&
+          typeof e.time === 'string' &&
+          HHMM_RE.test(e.time) &&
+          typeof e.bpm === 'number' &&
+          Number.isFinite(e.bpm) &&
+          e.bpm >= 25 &&
+          e.bpm <= 250
+      )
+      .map((e) => ({
+        date: e.date,
+        time: e.time,
+        bpm: Math.round(e.bpm),
+        context:
+          e.context === 'resting' ||
+          e.context === 'active' ||
+          e.context === 'post_workout' ||
+          e.context === 'morning'
+            ? e.context
+            : 'resting',
+        source: typeof e.source === 'string' ? e.source : undefined,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchRecentHeartRate(
+  days = 14,
+  todayKey = getLocalDateKey()
+): Promise<HealthConnectHeartRateEntry[]> {
+  const keys = getLastNDateKeys(days, todayKey);
+  if (keys.length === 0) return [];
+  return readRestingHeartRate(keys[0], keys[keys.length - 1]);
+}
+
+export async function readHrvEntries(
+  startDate: string,
+  endDate: string
+): Promise<HealthConnectHrvEntry[]> {
+  if (
+    !isHealthConnectPlatform() ||
+    typeof HealthConnectNativePlugin.readHrvEntries !== 'function'
+  ) {
+    return [];
+  }
+  try {
+    const res = await HealthConnectNativePlugin.readHrvEntries({
+      startDate,
+      endDate,
+    });
+    if (!Array.isArray(res?.entries)) return [];
+    return res.entries
+      .filter(
+        (e): e is HealthConnectHrvEntry =>
+          Boolean(e) &&
+          typeof e.date === 'string' &&
+          typeof e.hrvMs === 'number' &&
+          Number.isFinite(e.hrvMs) &&
+          e.hrvMs >= 5 &&
+          e.hrvMs <= 300
+      )
+      .map((e) => ({
+        date: e.date,
+        time: typeof e.time === 'string' && HHMM_RE.test(e.time) ? e.time : '06:30',
+        hrvMs: Math.round(e.hrvMs),
+        source: typeof e.source === 'string' ? e.source : undefined,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchRecentHrv(
+  days = 14,
+  todayKey = getLocalDateKey()
+): Promise<HealthConnectHrvEntry[]> {
+  const keys = getLastNDateKeys(days, todayKey);
+  if (keys.length === 0) return [];
+  return readHrvEntries(keys[0], keys[keys.length - 1]);
+}
+
+export async function readBloodPressureEntries(
+  startDate: string,
+  endDate: string
+): Promise<HealthConnectBloodPressureEntry[]> {
+  if (
+    !isHealthConnectPlatform() ||
+    typeof HealthConnectNativePlugin.readBloodPressureEntries !== 'function'
+  ) {
+    return [];
+  }
+  try {
+    const res = await HealthConnectNativePlugin.readBloodPressureEntries({
+      startDate,
+      endDate,
+    });
+    if (!Array.isArray(res?.entries)) return [];
+    return res.entries
+      .filter(
+        (e): e is HealthConnectBloodPressureEntry =>
+          Boolean(e) &&
+          typeof e.date === 'string' &&
+          typeof e.time === 'string' &&
+          HHMM_RE.test(e.time) &&
+          typeof e.systolic === 'number' &&
+          Number.isFinite(e.systolic) &&
+          e.systolic >= 50 &&
+          e.systolic <= 300 &&
+          typeof e.diastolic === 'number' &&
+          Number.isFinite(e.diastolic) &&
+          e.diastolic >= 30 &&
+          e.diastolic <= 200
+      )
+      .map((e) => ({
+        date: e.date,
+        time: e.time,
+        systolic: Math.round(e.systolic),
+        diastolic: Math.round(e.diastolic),
+        pulseBpm:
+          typeof e.pulseBpm === 'number' &&
+          Number.isFinite(e.pulseBpm) &&
+          e.pulseBpm >= 25 &&
+          e.pulseBpm <= 250
+            ? Math.round(e.pulseBpm)
+            : undefined,
+        source: typeof e.source === 'string' ? e.source : undefined,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchRecentBloodPressure(
+  days = 14,
+  todayKey = getLocalDateKey()
+): Promise<HealthConnectBloodPressureEntry[]> {
+  const keys = getLastNDateKeys(days, todayKey);
+  if (keys.length === 0) return [];
+  return readBloodPressureEntries(keys[0], keys[keys.length - 1]);
 }

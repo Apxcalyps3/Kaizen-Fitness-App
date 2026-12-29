@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fetchRecentBloodPressure,
+  fetchRecentHeartRate,
+  fetchRecentHrv,
   fetchRecentNutritionSummary,
+  fetchRecentSleepSessions,
   fetchRecentSteps,
   fetchRecentWeightEntries,
   getHealthConnectStatus,
@@ -81,6 +85,10 @@ describe('healthConnect', () => {
     await expect(fetchRecentNutritionSummary(14, '2026-12-26')).resolves.toEqual(
       []
     );
+    await expect(fetchRecentSleepSessions(14, '2026-12-26')).resolves.toEqual([]);
+    await expect(fetchRecentHeartRate(14, '2026-12-26')).resolves.toEqual([]);
+    await expect(fetchRecentHrv(14, '2026-12-26')).resolves.toEqual([]);
+    await expect(fetchRecentBloodPressure(14, '2026-12-26')).resolves.toEqual([]);
     await expect(
       writeWorkoutSession({
         title: 'Push Day',

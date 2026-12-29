@@ -270,4 +270,50 @@ describe('planGenerator utilities', () => {
     expect(names.has('Jump Rope')).toBe(false);
     expect(names.has('Assault / Air Bike (Timed)')).toBe(false);
   });
+
+  it('enforces Beginner RIR safety, compound rest floors, fractional volume & blueprints', () => {
+    const beg = generateSmartPlans(
+      {
+        daysPerWeek: 3,
+        scheduledDays: ['Mon', 'Wed', 'Fri'],
+        durationMinutes: 45,
+        goal: 'maintain',
+        availableEquipment: ['Bodyweight', 'Pull-Up Bar'],
+        difficulty: 'Beginner',
+        trainingFocus: 'balanced',
+        lowImpact: true,
+        outputMode: 'weekly_split',
+        seed: 3,
+      },
+      STARTER_EXERCISES
+    );
+    expect(beg.fractionalVolume).toHaveLength(6);
+    expect(beg.movementAudit.covered.length).toBeGreaterThan(0);
+    for (const plan of beg.plans) {
+      for (const pe of plan.exercises) {
+        expect(pe.targetRir).toBe('2-3');
+        expect(pe.targetRir).not.toBe('0');
+        expect(pe.restSeconds).toBeGreaterThanOrEqual(45);
+        expect(pe.progressionRule).toBe('linear');
+      }
+    }
+
+    const strengthAdv = generateSmartPlans(
+      {
+        daysPerWeek: 4,
+        scheduledDays: ['Mon', 'Tue', 'Thu', 'Fri'],
+        durationMinutes: 60,
+        goal: 'bulk',
+        availableEquipment: ['Bodyweight', 'Barbell', 'Dumbbell', 'Cable', 'Machine', 'Pull-Up Bar'],
+        difficulty: 'Advanced',
+        trainingFocus: 'strength',
+        lowImpact: false,
+        outputMode: 'weekly_split',
+        seed: 4,
+      },
+      STARTER_EXERCISES
+    );
+    expect(strengthAdv.plans[0].exercises[0].restSeconds).toBeGreaterThanOrEqual(180);
+    expect(strengthAdv.plans[0].exercises[0].progressionRule).toBe('dup');
+  });
 });

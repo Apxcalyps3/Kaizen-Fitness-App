@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Trophy, X } from 'lucide-react';
+import { useFitnessStore } from '../store/useFitnessStore';
 import { AchievementsGrid } from './AchievementsGrid';
 
 interface AchievementsModalProps {
@@ -12,6 +13,14 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { markAchievementsSeen } = useFitnessStore();
+
+  useEffect(() => {
+    if (isOpen) {
+      markAchievementsSeen();
+    }
+  }, [isOpen, markAchievementsSeen]);
+
   if (!isOpen) return null;
 
   return createPortal(

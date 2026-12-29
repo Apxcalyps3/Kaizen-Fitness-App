@@ -11,14 +11,28 @@ import { buildMusicLaunchUrl, sendMediaCommand } from './musicController';
 import { buildReminderScheduleSpecs } from './notifications';
 import { generateSmartPlans } from './planGenerator';
 import {
+  ACTIVITY_PACE_DEFAULTS,
+  JOG_GRACE_PERIOD_SECONDS,
+  STOP_MUTE_SPEED_KMH,
   buildGoogleMapsRouteUrl,
   buildNearbySearchUrl,
   buildSvgPolylinePoints,
   calculatePaceMinPerKm,
+  calculateRollingPaceAndSpeed,
   calculateRouteDistanceKm,
+  computeIntervalState,
+  computeTargetPaceFromGoal,
+  evaluatePaceZone,
+  evaluateSpeedZone,
   formatPace,
   haversineDistanceKm,
+  paceMinPerKmToSpeedKmh,
+  parseDurationToMinutes,
+  shouldSuppressPaceAlert,
+  speedKmhToPaceMinPerKm,
+  updateHysteresisZone,
 } from './routeTracker';
+import { formatIntervalPhaseCue, formatPaceZoneCue } from './voiceCoach';
 import {
   computeEffectiveLoadKg,
   computeEntriesVolumeKg,
@@ -258,6 +272,144 @@ describe('v1.5.0 routeTracker (Haversine, pace, SVG polyline & Google Maps URLs)
       'https://www.google.com/maps/search/?api=1&query=gyms%20near%20me'
     );
     expect(buildNearbySearchUrl('parks', pts[0])).toContain('14.59950');
+  });
+
+  it('converts pace, speed, and distance+duration goals and evaluates over/under zones', () => {
+    expect(paceMinPerKmToSpeedKmh(6)).toBe(10);
+    expect(paceMinPerKmToSpeedKmh(5)).toBe(12);
+    expect(paceMinPerKmToSpeedKmh(0)).toBeNull();
+    expect(paceMinPerKmToSpeedKmh(null)).toBeNull();
+
+    expect(speedKmhToPaceMinPerKm(10)).toBe(6);
+    expect(speedKmhToPaceMinPerKm(12)).toBe(5);
+    expect(speedKmhToPaceMinPerKm(0)).toBeNull();
+
+    expect(parseDurationToMinutes('30')).toBe(30);
+    expect(parseDurationToMinutes('45.5')).toBe(45.5);
+    expect(parseDurationToMinutes('25:30')).toBeCloseTo(25.5, 4);
+    expect(parseDurationToMinutes('1:15:00')).toBe(75);
+    expect(parseDurationToMinutes('')).toBeNull();
+    expect(parseDurationToMinutes('0')).toBeNull();
+    expect(parseDurationToMinutes('bad')).toBeNull();
+
+    expect(computeTargetPaceFromGoal(5, 30)).toEqual({
+      paceMinPerKm: 6,
+      speedKmh: 10,
+    });
+    expect(computeTargetPaceFromGoal(10, 50)).toEqual({
+      paceMinPerKm: 5,
+      speedKmh: 12,
+    });
+    expect(computeTargetPaceFromGoal(0, 30)).toBeNull();
+
+    // Lower min/km is faster ("too_fast" = over pace)
+    expect(evaluatePaceZone(6.0, 6.0, 15)).toBe('on_target');
+    expect(evaluatePaceZone(6.2, 6.0, 15)).toBe('on_target');
+    expect(evaluatePaceZone(6.5, 6.0, 15)).toBe('too_slow');
+    expect(evaluatePaceZone(5.5, 6.0, 15)).toBe('too_fast');
+
+    // Higher km/h is faster ("too_fast" = over speed)
+    expect(evaluateSpeedZone(18, 18, 2)).toBe('on_target');
+    expect(evaluateSpeedZone(15.5, 18, 2)).toBe('too_slow');
+    expect(evaluateSpeedZone(21, 18, 2)).toBe('too_fast');
+  });
+
+  it('computes jog/walk interval phases, continuous/finite rounds, and suppresses walk/grace/stop alerts', () => {
+    // Activity defaults match sensible presets
+    expect(ACTIVITY_PACE_DEFAULTS.run).toMatchObject({ paceInput: '6:00', speedInput: '10.0', defaultMode: 'pace' });
+    expect(ACTIVITY_PACE_DEFAULTS.walk).toMatchObject({ paceInput: '11:00', speedInput: '5.5' });
+    expect(ACTIVITY_PACE_DEFAULTS.hike).toMatchObject({ paceInput: '13:00', speedInput: '4.5' });
+    expect(ACTIVITY_PACE_DEFAULTS.cycle).toMatchObject({ paceInput: '3:20', speedInput: '18.0', defaultMode: 'speed' });
+
+    const cfg = { enabled: true, jogSeconds: 180, walkSeconds: 60, rounds: 2 };
+    // Start of round 1 jog (within 15s grace period)
+    const jogStart = computeIntervalState(10, cfg)!;
+    expect(jogStart).toMatchObject({
+      phase: 'jog',
+      round: 1,
+      totalRounds: 2,
+      phaseElapsedSeconds: 10,
+      phaseRemainingSeconds: 170,
+    });
+    expect(
+      shouldSuppressPaceAlert({ intervalState: jogStart, currentSpeedKmh: 6, rawZone: 'too_slow' })
+    ).toBe(true);
+
+    // Past 15s grace period
+    const jogActive = computeIntervalState(JOG_GRACE_PERIOD_SECONDS + 5, cfg)!;
+    expect(
+      shouldSuppressPaceAlert({ intervalState: jogActive, currentSpeedKmh: 8, rawZone: 'too_slow' })
+    ).toBe(false);
+
+    // Traffic-light stop auto-mute (< 1.5 km/h) suppresses too_slow only
+    expect(
+      shouldSuppressPaceAlert({
+        intervalState: null,
+        currentSpeedKmh: STOP_MUTE_SPEED_KMH - 0.5,
+        rawZone: 'too_slow',
+      })
+    ).toBe(true);
+    expect(
+      shouldSuppressPaceAlert({
+        intervalState: null,
+        currentSpeedKmh: 10,
+        rawZone: 'too_fast',
+      })
+    ).toBe(false);
+
+    // Walk rest suppresses all pace alerts
+    const walkState = computeIntervalState(190, cfg)!;
+    expect(walkState).toMatchObject({
+      phase: 'walk',
+      round: 1,
+      phaseRemainingSeconds: 50,
+    });
+    expect(
+      shouldSuppressPaceAlert({ intervalState: walkState, currentSpeedKmh: 4, rawZone: 'too_slow' })
+    ).toBe(true);
+
+    // Round 2 jog & completion
+    expect(computeIntervalState(245, cfg)?.round).toBe(2);
+    expect(computeIntervalState(480, cfg)?.phase).toBe('done');
+    expect(computeIntervalState(480, { ...cfg, rounds: null })?.phase).toBe('jog');
+    expect(computeIntervalState(10, { ...cfg, enabled: false })).toBeNull();
+  });
+
+  it('applies 2-sample hysteresis, rolling phase window filtering, and outdoor voice cues', () => {
+    let h = { candidate: 'none' as const, streak: 0, confirmed: 'none' as const };
+    // Single noisy too_slow reading does not trigger alert yet
+    h = updateHysteresisZone('too_slow', h, 2);
+    expect(h.confirmed).toBe('none');
+    expect(h.streak).toBe(1);
+
+    // Second consecutive too_slow confirms
+    h = updateHysteresisZone('too_slow', h, 2);
+    expect(h.confirmed).toBe('too_slow');
+
+    // Return to on_target confirms immediately
+    h = updateHysteresisZone('on_target', h, 2);
+    expect(h.confirmed).toBe('on_target');
+    expect(h.streak).toBe(1);
+
+    // Single too_fast keeps on_target
+    h = updateHysteresisZone('too_fast', h, 2);
+    expect(h.confirmed).toBe('on_target');
+
+    // Rolling window respects minTimestampMs to exclude leftover walk points
+    const mixedPts = [
+      { lat: 14.5995, lng: 120.9842, timestamp: 1000 },
+      { lat: 14.6004, lng: 120.9842, timestamp: 61000 }, // slow walk (~100m in 60s)
+      { lat: 14.6013, lng: 120.9842, timestamp: 91000 }, // faster jog
+    ];
+    expect(calculateRollingPaceAndSpeed(mixedPts, 150, 61000).speedKmh).toBeGreaterThan(8);
+    expect(calculateRollingPaceAndSpeed(mixedPts, 150, 91000).speedKmh).toBeNull();
+
+    // Voice Coach outdoor cue formatters
+    expect(formatIntervalPhaseCue('jog', 180, 1, 4)).toBe('Start jogging for 3 minutes. Round 1 of 4.');
+    expect(formatIntervalPhaseCue('walk', 60)).toBe('Walk rest for 1 minute.');
+    expect(formatIntervalPhaseCue('done', 0)).toBe('Intervals complete, great work');
+    expect(formatPaceZoneCue('too_slow', false)).toContain('pace');
+    expect(formatPaceZoneCue('too_fast', true)).toContain('speed');
   });
 });
 

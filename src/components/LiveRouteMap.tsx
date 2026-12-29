@@ -6,6 +6,7 @@ import type { GpsPoint } from '../types/workout';
 
 interface LiveRouteMapProps {
   points: GpsPoint[];
+  currentLocation?: GpsPoint | null;
   svgRoute: {
     polyline: string;
     start?: { x: number; y: number };
@@ -14,16 +15,21 @@ interface LiveRouteMapProps {
   isDark: boolean;
   tracking: boolean;
   mapsApiKey?: string;
+  heightClass?: string;
 }
 
-const DEFAULT_CENTER: [number, number] = [14.5995, 120.9842]; // Neutral default before first GPS fix
+const DEFAULT_CENTER: [number, number] = [14.5995, 120.9842];
+
+const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
   points,
+  currentLocation,
   svgRoute,
-  isDark,
+  isDark: _isDark,
   tracking,
   mapsApiKey,
+  heightClass = 'h-56',
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -31,16 +37,26 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
   const polylineRef = useRef<L.Polyline | null>(null);
   const startMarkerRef = useRef<L.CircleMarker | null>(null);
   const liveMarkerRef = useRef<L.Marker | null>(null);
+  const tileLoadedRef = useRef(false);
+  const tileErrorCountRef = useRef(0);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false
   );
+  const [tileFailed, setTileFailed] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
 
-  const lastPoint = points.length > 0 ? points[points.length - 1] : undefined;
+  const lastPoint =
+    points.length > 0 ? points[points.length - 1] : currentLocation ?? undefined;
   const useGoogleEmbed = Boolean(mapsApiKey && isOnline && lastPoint);
+  const showLeafletMap = isOnline && !useGoogleEmbed && !tileFailed;
 
   useEffect(() => {
-    const onOnline = () => setIsOnline(true);
+    const onOnline = () => {
+      setIsOnline(true);
+      tileLoadedRef.current = false;
+      tileErrorCountRef.current = 0;
+      setTileFailed(false);
+    };
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -50,11 +66,14 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
     };
   }, []);
 
-  // Initialize Leaflet map (zero API key, interactive CartoDB Light/Dark tiles)
+  // Initialize Leaflet map with keyless natural-color OpenStreetMap tiles (zero greenscale CSS filter)
   useEffect(() => {
-    if (!isOnline || useGoogleEmbed) return;
+    if (!showLeafletMap) return;
     const container = mapContainerRef.current;
     if (!container || mapRef.current) return;
+
+    tileLoadedRef.current = false;
+    tileErrorCountRef.current = 0;
 
     const initialCenter: [number, number] = lastPoint
       ? [lastPoint.lat, lastPoint.lng]
@@ -67,16 +86,30 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
       attributionControl: true,
     });
 
-    const tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-
-    tileLayerRef.current = L.tileLayer(tileUrl, {
+    const tileLayer = L.tileLayer(OSM_TILE_URL, {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
-    }).addTo(map);
+    });
+
+    tileLayer.on('tileload', () => {
+      tileLoadedRef.current = true;
+      tileErrorCountRef.current = 0;
+      setTileFailed(false);
+    });
+
+    tileLayer.on('tileerror', () => {
+      if (tileLoadedRef.current) return;
+      tileErrorCountRef.current += 1;
+      if (tileErrorCountRef.current >= 4) {
+        setTileFailed(true);
+      }
+    });
+
+    tileLayerRef.current = tileLayer.addTo(map);
 
     polylineRef.current = L.polyline([], {
-      color: '#10b981',
-      weight: 4,
+      color: '#3b7d5d',
+      weight: 4.5,
       opacity: 0.95,
       lineCap: 'round',
       lineJoin: 'round',
@@ -85,7 +118,6 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
     map.on('dragstart', () => setAutoFollow(false));
     mapRef.current = map;
 
-    // Ensure proper layout after modal portal mounts
     window.setTimeout(() => map.invalidateSize(), 150);
 
     return () => {
@@ -97,21 +129,9 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
       liveMarkerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOnline, useGoogleEmbed]);
+  }, [showLeafletMap]);
 
-  // Swap light/dark tile styling cleanly without reloading OSM tiles
-  useEffect(() => {
-    const container = mapContainerRef.current;
-    if (!container) return;
-    const pane = container.querySelector('.leaflet-tile-pane') as HTMLElement | null;
-    if (pane) {
-      pane.style.filter = isDark
-        ? 'grayscale(100%) invert(100%) sepia(55%) hue-rotate(92deg) saturate(145%) brightness(0.88) contrast(0.95)'
-        : 'grayscale(100%) sepia(35%) hue-rotate(85deg) saturate(145%) brightness(0.98)';
-    }
-  }, [isDark, isOnline, useGoogleEmbed]);
-
-  // Update route polyline and pulsing live marker
+  // Update route polyline and pulsing live user-location marker
   useEffect(() => {
     const map = mapRef.current;
     const poly = polylineRef.current;
@@ -127,38 +147,44 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
           radius: 5,
           color: '#ffffff',
           weight: 2,
-          fillColor: '#059669',
+          fillColor: '#2e664b',
           fillOpacity: 1,
         }).addTo(map);
       } else {
         startMarkerRef.current.setLatLng([first.lat, first.lng]);
       }
+    }
 
-      const curr = points[points.length - 1];
+    const focusPoint =
+      points.length > 0 ? points[points.length - 1] : currentLocation;
+
+    if (focusPoint) {
       const pulseIcon = L.divIcon({
         className: 'kaizen-live-marker',
         html: `<div style="position:relative;width:18px;height:18px;display:flex;align-items:center;justify-content:center;">
-          ${tracking ? '<span style="position:absolute;inset:-4px;border-radius:9999px;background:rgba(16,185,129,0.35);animation:ping 1.5s cubic-bezier(0,0,0.2,1) infinite;"></span>' : ''}
-          <span style="width:12px;height:12px;border-radius:9999px;background:#10b981;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></span>
+          ${tracking || Boolean(currentLocation) ? '<span style="position:absolute;inset:-4px;border-radius:9999px;background:rgba(59,125,93,0.35);animation:ping 1.6s cubic-bezier(0,0,0.2,1) infinite;"></span>' : ''}
+          <span style="width:12px;height:12px;border-radius:9999px;background:#3b7d5d;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></span>
         </div>`,
         iconSize: [18, 18],
         iconAnchor: [9, 9],
       });
 
       if (!liveMarkerRef.current) {
-        liveMarkerRef.current = L.marker([curr.lat, curr.lng], { icon: pulseIcon }).addTo(map);
+        liveMarkerRef.current = L.marker([focusPoint.lat, focusPoint.lng], {
+          icon: pulseIcon,
+        }).addTo(map);
       } else {
-        liveMarkerRef.current.setLatLng([curr.lat, curr.lng]);
+        liveMarkerRef.current.setLatLng([focusPoint.lat, focusPoint.lng]);
         liveMarkerRef.current.setIcon(pulseIcon);
       }
 
       if (autoFollow) {
-        map.setView([curr.lat, curr.lng], Math.max(map.getZoom(), 16), {
+        map.setView([focusPoint.lat, focusPoint.lng], Math.max(map.getZoom(), 16), {
           animate: true,
         });
       }
     }
-  }, [points, tracking, autoFollow]);
+  }, [points, currentLocation, tracking, autoFollow]);
 
   const handleRecenter = () => {
     setAutoFollow(true);
@@ -173,13 +199,13 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
       {useGoogleEmbed && lastPoint ? (
         <iframe
           title="Google Maps live route preview"
-          className="w-full h-56 border-0"
+          className={`w-full ${heightClass} border-0`}
           loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"
           src={`https://www.google.com/maps/embed/v1/view?key=${encodeURIComponent(mapsApiKey!)}&center=${lastPoint.lat},${lastPoint.lng}&zoom=16`}
         />
-      ) : isOnline ? (
-        <div className="relative h-56 w-full">
+      ) : showLeafletMap ? (
+        <div className={`relative ${heightClass} w-full`}>
           <div
             ref={mapContainerRef}
             className="h-full w-full z-0"
@@ -187,8 +213,8 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
           />
           {!lastPoint && (
             <div className="pointer-events-none absolute inset-x-3 top-3 z-[400] text-center">
-              <span className="inline-block px-3 py-1 rounded-full bg-white/90 dark:bg-kaizen-surface/90 border border-slate-200 dark:border-white/[0.1] text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-xs">
-                Tap Start Tracking to lock onto your live GPS position
+              <span className="inline-block px-3 py-1 rounded-full bg-white/95 dark:bg-kaizen-surface/95 border border-slate-200 dark:border-white/[0.1] text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-xs">
+                Waiting for GPS signal...
               </span>
             </div>
           )}
@@ -229,17 +255,17 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
             <polyline
               points={svgRoute.polyline}
               fill="none"
-              stroke="#10b981"
+              stroke="#3b7d5d"
               strokeWidth="3.5"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
           )}
           {svgRoute.start && (
-            <circle cx={svgRoute.start.x} cy={svgRoute.start.y} r="5" fill="#10b981" stroke="#fff" strokeWidth="1.5" />
+            <circle cx={svgRoute.start.x} cy={svgRoute.start.y} r="5" fill="#3b7d5d" stroke="#fff" strokeWidth="1.5" />
           )}
           {svgRoute.end && points.length >= 2 && (
-            <circle cx={svgRoute.end.x} cy={svgRoute.end.y} r="5" fill="#f59e0b" stroke="#fff" strokeWidth="1.5" />
+            <circle cx={svgRoute.end.x} cy={svgRoute.end.y} r="5" fill="#7da056" stroke="#fff" strokeWidth="1.5" />
           )}
           {points.length === 0 && (
             <text
@@ -259,8 +285,8 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
           <Compass className="h-3 w-3" />
           {useGoogleEmbed
             ? 'Google Maps Live'
-            : isOnline
-              ? 'Live Map (OpenStreetMap)'
+            : showLeafletMap
+              ? 'Natural Map · OSM'
               : 'Offline SVG Fallback'}
         </span>
       </div>

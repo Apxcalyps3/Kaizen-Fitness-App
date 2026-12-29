@@ -8,9 +8,11 @@ import {
   type Difficulty,
   type Equipment,
   type NutritionGoal,
+  type TrainingFocus,
 } from '../types/workout';
 import { calculateBmi } from '../utils/nutrition';
 import {
+  RESEARCH_BLUEPRINTS,
   generateSmartPlans,
   getDefaultScheduledDays,
   shouldSuggestLowImpact,
@@ -18,6 +20,7 @@ import {
   type GeneratorDuration,
   type GeneratorOutputMode,
 } from '../utils/planGenerator';
+import { VOLUME_TARGETS_BY_LEVEL } from '../utils/workoutProgramming';
 
 const MULTI_EQUIPMENT_OPTIONS: { id: Equipment; label: string }[] = [
   { id: 'Bodyweight', label: 'Bodyweight' },
@@ -95,6 +98,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
         : ['Bodyweight', 'Dumbbell']
   );
   const [category, setCategory] = useState<GeneratorCategory>('strength');
+  const [trainingFocus, setTrainingFocus] = useState<TrainingFocus>('balanced');
   const [difficulty, setDifficulty] = useState<Difficulty>('Intermediate');
   const [lowImpact, setLowImpact] = useState<boolean>(() =>
     shouldSuggestLowImpact(latestBmi, 'Intermediate')
@@ -148,6 +152,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
           goal,
           availableEquipment: selectedEquipment,
           category,
+          trainingFocus,
           difficulty,
           lowImpact,
           outputMode,
@@ -163,6 +168,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
       goal,
       selectedEquipment,
       category,
+      trainingFocus,
       difficulty,
       lowImpact,
       outputMode,
@@ -243,6 +249,40 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          {/* 1-Tap Research Blueprints */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+              Research Blueprints
+            </span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {RESEARCH_BLUEPRINTS.map((bp) => (
+                <button
+                  key={bp.id}
+                  type="button"
+                  onClick={() => {
+                    setDaysPerWeek(bp.daysPerWeek);
+                    setScheduledDays(getDefaultScheduledDays(bp.daysPerWeek));
+                    setDurationMinutes(bp.durationMinutes);
+                    setSelectedEquipment([...bp.availableEquipment]);
+                    setDifficulty(bp.difficulty);
+                    setTrainingFocus(bp.trainingFocus);
+                    setGoal(bp.goal);
+                    setLowImpact(bp.lowImpact);
+                    setCategory('strength');
+                  }}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/60 px-2 py-2 text-left transition-colors min-w-0"
+                >
+                  <div className="text-[10px] font-bold text-slate-900 dark:text-white truncate">
+                    {bp.label}
+                  </div>
+                  <div className="text-[9px] text-emerald-800 dark:text-emerald-400 font-semibold truncate">
+                    {bp.subtitle}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Output Mode */}
           <div className="grid grid-cols-2 bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1">
             {([
@@ -450,6 +490,37 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
             </div>
           </div>
 
+          {/* Training Focus */}
+          <div className="space-y-1.5">
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Training Focus
+            </span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([
+                { id: 'hypertrophy', label: 'Hypertrophy' },
+                { id: 'balanced', label: 'Balanced' },
+                { id: 'strength', label: 'Strength' },
+              ] as const).map((opt) => {
+                const active = trainingFocus === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTrainingFocus(opt.id)}
+                    className={`py-2 rounded-xl text-[11px] font-bold border min-h-[36px] transition-colors ${
+                      active
+                        ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400'
+                        : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Training Category */}
           <div className="space-y-1.5">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -590,6 +661,50 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
               </span>
             </div>
 
+            {/* Weekly Fractional Volume Summary */}
+            <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/60 dark:bg-emerald-500/10 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[10px]">
+                <span className="font-bold text-emerald-950 dark:text-emerald-200">
+                  Weekly Fractional Sets ({difficulty})
+                </span>
+                <span className="font-semibold text-emerald-800 dark:text-emerald-300 tabular-nums">
+                  Target {VOLUME_TARGETS_BY_LEVEL[difficulty].min}–{VOLUME_TARGETS_BY_LEVEL[difficulty].max}/wk
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {preview.fractionalVolume.map((mv) => (
+                  <div
+                    key={mv.muscleGroup}
+                    className={`rounded-lg border px-2 py-1 text-center ${
+                      mv.status === 'high'
+                        ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/35 text-amber-900 dark:text-amber-300'
+                        : mv.status === 'low'
+                          ? 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                          : 'bg-white dark:bg-kaizen-surface border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
+                    }`}
+                  >
+                    <div className="text-[9px] font-semibold truncate">
+                      {mv.muscleGroup}
+                    </div>
+                    <div className="text-[11px] font-extrabold tabular-nums">
+                      {mv.fractionalSets}
+                      <span className="text-[8px] font-medium opacity-75"> sets</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {preview.movementAudit.hints[0] && (
+                <p className="text-[10px] leading-snug text-emerald-900/85 dark:text-emerald-200/85">
+                  {preview.movementAudit.hints[0]}
+                </p>
+              )}
+              {VOLUME_TARGETS_BY_LEVEL[difficulty].deloadNote && (
+                <p className="text-[9px] leading-snug text-slate-600 dark:text-slate-400">
+                  {VOLUME_TARGETS_BY_LEVEL[difficulty].deloadNote}
+                </p>
+              )}
+            </div>
+
             <div className="space-y-2">
               {preview.plans.map((plan, idx) => (
                 <div
@@ -626,6 +741,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
                           </span>
                           <span className="text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
                             {pe.sets} × {pe.reps}
+                            {pe.targetRir ? ` · RIR ${pe.targetRir}` : ''} · {pe.restSeconds}s
                           </span>
                         </li>
                       );
