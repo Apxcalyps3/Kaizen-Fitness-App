@@ -49,11 +49,17 @@ export const STARTER_MEALS: SavedMeal[] = [
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  timeFormat: '12h',
   weightUnit: 'kg',
   defaultRestSeconds: 90,
   soundEnabled: true,
   hapticsEnabled: true,
   voiceEnabled: false,
+  voiceGender: 'system',
+  autoStartRestTimer: true,
+  availableEquipment: ['Bodyweight', 'Dumbbell'],
+  preferredMusicApp: 'none',
+  workoutPlaylistUrl: '',
   workoutRemindersEnabled: false,
   workoutReminderTime: '18:00',
   restTimerNotificationEnabled: true,
@@ -64,6 +70,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   syncWorkouts: true,
   syncWeight: true,
   syncNutrition: true,
+  autoBackupEnabled: true,
+  autoBackupFrequency: 'daily',
 };
 
 export const DEFAULT_MUSCLES_BY_GROUP: Record<MuscleGroup, TargetMuscle[]> = {

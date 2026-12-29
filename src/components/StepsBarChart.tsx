@@ -35,10 +35,10 @@ export const StepsBarChart: React.FC<StepsBarChartProps> = ({
 
   const goalY = padTop + plotHeight * (1 - safeTarget / yMax);
 
-  const goalMetColor = isDark ? '#10b981' : '#065f46';
-  const belowGoalColor = isDark ? '#047857' : '#6ee7b7';
-  const emptyColor = isDark ? '#334155' : '#e2e8f0';
-  const goalLineColor = isDark ? '#34d399' : '#065f46';
+  const goalMetColor = isDark ? '#4e9471' : '#065f46';
+  const belowGoalColor = isDark ? '#2e664b' : '#6ee7b7';
+  const emptyColor = isDark ? '#1f452e' : '#e2e8f0';
+  const goalLineColor = isDark ? '#6ca687' : '#065f46';
   const labelColor = isDark ? '#94a3b8' : '#64748b';
   const selectedLabelColor = isDark ? '#f8fafc' : '#0f172a';
   const baselineColor = isDark ? '#334155' : '#cbd5e1';
@@ -138,7 +138,7 @@ export const StepsBarChart: React.FC<StepsBarChartProps> = ({
           fontSize="7.5"
           fontWeight="600"
           fill={goalLineColor}
-          stroke={isDark ? '#121716' : '#ffffff'}
+          stroke="var(--color-kaizen-surface)"
           strokeWidth={2.5}
           paintOrder="stroke"
         >

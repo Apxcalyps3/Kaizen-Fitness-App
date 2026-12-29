@@ -1,8 +1,9 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { VoiceGender } from '../types/workout';
 
 interface VoiceCoachPluginInterface {
   isAvailable(): Promise<{ available: boolean }>;
-  speak(options: { text: string; rate?: number }): Promise<void>;
+  speak(options: { text: string; rate?: number; gender?: VoiceGender }): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -45,13 +46,51 @@ export function formatUpNextCue(nextExerciseName: string): string {
   return `Up next: ${nextExerciseName.trim()}`;
 }
 
-export function speakCue(text: string, enabled: boolean): void {
+export function formatFormCue(formTip: string): string {
+  const clean = formTip.trim();
+  if (!clean) return '';
+  return `Form cue: ${clean}`;
+}
+
+export function formatTempoCue(phase: 'down' | 'hold' | 'up'): string {
+  if (phase === 'down') return 'Lower slowly';
+  if (phase === 'hold') return 'Hold steady';
+  return 'Drive up';
+}
+
+function selectWebVoice(gender: VoiceGender): SpeechSynthesisVoice | null {
+  if (gender === 'system') return null;
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices?.() ?? [];
+  if (voices.length === 0) return null;
+
+  const maleHints = ['male', 'david', 'mark', 'daniel', 'alex', 'guy', 'james', 'george', 'matthew', 'andrew', 'ryan'];
+  const femaleHints = ['female', 'samantha', 'zira', 'karen', 'victoria', 'aria', 'jenny', 'susan', 'hazel', 'emma', 'ava', 'sonia'];
+  const hints = gender === 'male' ? maleHints : femaleHints;
+  const avoid = gender === 'male' ? 'female' : 'male';
+
+  const englishVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  const pool = englishVoices.length > 0 ? englishVoices : voices;
+
+  return (
+    pool.find((v) => {
+      const n = v.name.toLowerCase();
+      return hints.some((h) => n.includes(h)) && !n.includes(avoid);
+    }) ?? null
+  );
+}
+
+export function speakCue(
+  text: string,
+  enabled: boolean,
+  gender: VoiceGender = 'system'
+): void {
   if (!enabled) return;
   const clean = text.trim();
   if (!clean) return;
 
   if (isNativeVoiceAvailable()) {
-    VoiceCoach.speak({ text: clean, rate: 1.02 }).catch(() => {});
+    VoiceCoach.speak({ text: clean, rate: 1.02, gender }).catch(() => {});
     return;
   }
 
@@ -67,7 +106,9 @@ export function speakCue(text: string, enabled: boolean): void {
     window.speechSynthesis.cancel();
     const utterance = new window.SpeechSynthesisUtterance(clean);
     utterance.rate = 1.02;
-    utterance.pitch = 1.0;
+    utterance.pitch = gender === 'male' ? 0.94 : gender === 'female' ? 1.06 : 1.0;
+    const preferred = selectWebVoice(gender);
+    if (preferred) utterance.voice = preferred;
     window.speechSynthesis.speak(utterance);
   } catch {
     // Web Speech API unavailable or blocked; ignore safely.

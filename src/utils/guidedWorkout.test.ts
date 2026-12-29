@@ -155,4 +155,25 @@ describe('guided stage navigation helpers', () => {
 
     expect(getUpNextWorkStage(stages, stages.length - 1)).toBeNull();
   });
+
+  it('omits skipped exercises when building guided stages', () => {
+    const withSkipped = [
+      makeEntry({
+        exerciseId: 'ex-1',
+        exerciseName: 'Skipped Move',
+        skipped: true,
+        sets: [{ setNumber: 1, reps: '10', completed: false }],
+      }),
+      makeEntry({
+        exerciseId: 'ex-2',
+        exerciseName: 'Active Move',
+        sets: [{ setNumber: 1, reps: '12', completed: false }],
+      }),
+    ];
+    const filteredStages = buildGuidedStages(withSkipped);
+    expect(filteredStages).toHaveLength(1);
+    expect(filteredStages[0].exerciseName).toBe('Active Move');
+    expect(filteredStages[0].totalExercises).toBe(1);
+    expect(filteredStages[0].exerciseNumber).toBe(1);
+  });
 });

@@ -158,6 +158,7 @@ export function buildProgramDayPlan(
   }
 
   const now = new Date().toISOString();
+  const suffix = `d${dayNumber}`;
   return {
     id: `${program.id}-day-${dayNumber}`,
     name: `${program.name} · Day ${dayNumber}`,
@@ -165,10 +166,16 @@ export function buildProgramDayPlan(
     scheduledDays: [],
     createdAt: now,
     updatedAt: now,
+    warmupExercises: template.warmupExercises
+      ? template.warmupExercises.map((pe) => ({ ...pe, id: `${pe.id}-${suffix}` }))
+      : undefined,
+    cooldownExercises: template.cooldownExercises
+      ? template.cooldownExercises.map((pe) => ({ ...pe, id: `${pe.id}-${suffix}` }))
+      : undefined,
     exercises: applyProgressionToExercises(
       template.exercises,
       day.progression,
-      `d${dayNumber}`
+      suffix
     ),
   };
 }
@@ -432,6 +439,91 @@ const CORE_COND_TEMPLATES: ProgramDayTemplate[] = [
   },
 ];
 
+const CALISTHENICS_RINGS_TEMPLATES: ProgramDayTemplate[] = [
+  {
+    id: 'cr-push',
+    title: 'Upper Push · Rings & Bar',
+    focus: 'Compound Press, Dips, Core',
+    exercises: [
+      { id: 'crp1', exerciseId: 'ex-push-ups', sets: 4, reps: '12-15', restSeconds: 75 },
+      { id: 'crp2', exerciseId: 'ex-diamond-push-ups', sets: 3, reps: '10', restSeconds: 75 },
+      { id: 'crp3', exerciseId: 'ex-plank', sets: 3, reps: '45s', restSeconds: 45, setStyle: 'timed', workSeconds: 45 },
+    ],
+  },
+  {
+    id: 'cr-pull',
+    title: 'Upper Pull · Bar Control',
+    focus: 'Pull-Ups, Rows & Posture',
+    exercises: [
+      { id: 'crl1', exerciseId: 'ex-pull-ups', sets: 4, reps: '6-8', restSeconds: 90 },
+      { id: 'crl2', exerciseId: 'ex-inverted-row', sets: 3, reps: '10-12', restSeconds: 60 },
+      { id: 'crl3', exerciseId: 'ex-chin-ups', sets: 3, reps: '6-8', restSeconds: 90 },
+      { id: 'crl4', exerciseId: 'ex-dead-bug', sets: 3, reps: '12', restSeconds: 45 },
+    ],
+  },
+  {
+    id: 'cr-legs',
+    title: 'Lower Balance & Power',
+    focus: 'Squat, Hinge & Unilateral Control',
+    exercises: [
+      { id: 'crg1', exerciseId: 'ex-bodyweight-squat', sets: 4, reps: '15', restSeconds: 60 },
+      { id: 'crg2', exerciseId: 'ex-walking-lunge', sets: 3, reps: '10', restSeconds: 60, isUnilateral: true },
+      { id: 'crg3', exerciseId: 'ex-glute-bridge', sets: 3, reps: '15', restSeconds: 45 },
+      { id: 'crg4', exerciseId: 'ex-calf-raise', sets: 3, reps: '20', restSeconds: 45 },
+    ],
+  },
+];
+
+const DAILY_MOBILITY_TEMPLATES: ProgramDayTemplate[] = [
+  {
+    id: 'mob-full-15',
+    title: '15-Min Joint & Core Flow',
+    focus: 'Spine, Hips, Shoulders · 15 min',
+    exercises: [
+      { id: 'mf1', exerciseId: 'ex-dead-bug', sets: 2, reps: '45s', restSeconds: 15, setStyle: 'timed', workSeconds: 45 },
+      { id: 'mf2', exerciseId: 'ex-glute-bridge', sets: 2, reps: '45s', restSeconds: 15, setStyle: 'timed', workSeconds: 45 },
+      { id: 'mf3', exerciseId: 'ex-side-plank', sets: 2, reps: '30s', restSeconds: 15, setStyle: 'timed', workSeconds: 30 },
+      { id: 'mf4', exerciseId: 'ex-back-extension', sets: 2, reps: '12', restSeconds: 20 },
+    ],
+  },
+  {
+    id: 'mob-posture-15',
+    title: '15-Min Desk Recovery',
+    focus: 'Thoracic Mobility & Glutes · 15 min',
+    exercises: [
+      { id: 'mp1', exerciseId: 'ex-plank', sets: 2, reps: '40s', restSeconds: 15, setStyle: 'timed', workSeconds: 40 },
+      { id: 'mp2', exerciseId: 'ex-glute-bridge', sets: 2, reps: '15', restSeconds: 15 },
+      { id: 'mp3', exerciseId: 'ex-dead-bug', sets: 2, reps: '12', restSeconds: 15 },
+      { id: 'mp4', exerciseId: 'ex-bodyweight-squat', sets: 2, reps: '12', restSeconds: 20 },
+    ],
+  },
+];
+
+const HIIT_CONDITIONING_TEMPLATES: ProgramDayTemplate[] = [
+  {
+    id: 'hiit-tabata-a',
+    title: 'Tabata Metabolic Blast',
+    focus: 'High-Intensity Intervals · ~20 min',
+    exercises: [
+      { id: 'ht1', exerciseId: 'ex-jumping-jacks', sets: 4, reps: '30s', restSeconds: 15, setStyle: 'timed', workSeconds: 30, groupId: 'hiit-ga', groupType: 'circuit' },
+      { id: 'ht2', exerciseId: 'ex-high-knees', sets: 4, reps: '30s', restSeconds: 15, setStyle: 'timed', workSeconds: 30, groupId: 'hiit-ga', groupType: 'circuit' },
+      { id: 'ht3', exerciseId: 'ex-mountain-climbers', sets: 4, reps: '30s', restSeconds: 15, setStyle: 'timed', workSeconds: 30, groupId: 'hiit-ga', groupType: 'circuit' },
+      { id: 'ht4', exerciseId: 'ex-burpees', sets: 3, reps: '30s', restSeconds: 45, setStyle: 'timed', workSeconds: 30 },
+    ],
+  },
+  {
+    id: 'hiit-engine-b',
+    title: 'Engine & Stamina Builder',
+    focus: 'Full-Body Conditioning · ~22 min',
+    exercises: [
+      { id: 'he1', exerciseId: 'ex-bodyweight-squat', sets: 3, reps: '40s', restSeconds: 20, setStyle: 'timed', workSeconds: 40, groupId: 'hiit-gb', groupType: 'circuit' },
+      { id: 'he2', exerciseId: 'ex-push-ups', sets: 3, reps: '30s', restSeconds: 20, setStyle: 'timed', workSeconds: 30, groupId: 'hiit-gb', groupType: 'circuit' },
+      { id: 'he3', exerciseId: 'ex-skater-hops', sets: 3, reps: '30s', restSeconds: 45, setStyle: 'timed', workSeconds: 30, groupId: 'hiit-gb', groupType: 'circuit' },
+      { id: 'he4', exerciseId: 'ex-plank', sets: 2, reps: '45s', restSeconds: 30, setStyle: 'timed', workSeconds: 45 },
+    ],
+  },
+];
+
 export const CURATED_PROGRAMS: WorkoutProgram[] = [
   {
     id: 'prog-bw-plyo-30',
@@ -456,6 +548,42 @@ export const CURATED_PROGRAMS: WorkoutProgram[] = [
     durationDays: 30,
     templates: DB_HYPERTROPHY_TEMPLATES,
     schedule: buildThirtyDaySchedule(DB_HYPERTROPHY_TEMPLATES, 4),
+  },
+  {
+    id: 'prog-calisthenics-rings-30',
+    name: '30-Day Calisthenics & Rings',
+    description:
+      'Balanced push/pull calisthenics and unilateral lower-body progression designed for strength and body control.',
+    difficulty: 'Intermediate',
+    equipmentTag: 'Rings / Calisthenics',
+    daysPerWeek: 4,
+    durationDays: 30,
+    templates: CALISTHENICS_RINGS_TEMPLATES,
+    schedule: buildThirtyDaySchedule(CALISTHENICS_RINGS_TEMPLATES, 4),
+  },
+  {
+    id: 'prog-daily-mobility-30',
+    name: '15-Min Daily Mobility',
+    description:
+      'Quick daily joint activation, posture resets, and core stability flows to improve recovery and movement quality.',
+    difficulty: 'Beginner',
+    equipmentTag: 'Mobility',
+    daysPerWeek: 6,
+    durationDays: 30,
+    templates: DAILY_MOBILITY_TEMPLATES,
+    schedule: buildThirtyDaySchedule(DAILY_MOBILITY_TEMPLATES, 6),
+  },
+  {
+    id: 'prog-hiit-conditioning-30',
+    name: '30-Day HIIT Conditioning',
+    description:
+      'High-output Tabata intervals and metabolic circuits structured for maximum work density and stamina.',
+    difficulty: 'Intermediate',
+    equipmentTag: 'HIIT',
+    daysPerWeek: 4,
+    durationDays: 30,
+    templates: HIIT_CONDITIONING_TEMPLATES,
+    schedule: buildThirtyDaySchedule(HIIT_CONDITIONING_TEMPLATES, 4),
   },
   {
     id: 'prog-gym-strength-30',

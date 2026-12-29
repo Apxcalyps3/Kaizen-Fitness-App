@@ -138,6 +138,8 @@ export type ExerciseGroupType = 'superset' | 'circuit';
 
 export type WeightUnit = 'kg' | 'lbs';
 export type AppTheme = 'light' | 'dark';
+export type TimeFormat = '12h' | '24h';
+export type AutoBackupFrequency = 'daily' | 'weekly';
 export type BiologicalSex = 'male' | 'female';
 export type ActivityLevel =
   | 'sedentary'
@@ -147,15 +149,56 @@ export type ActivityLevel =
   | 'very_active';
 export type NutritionGoal = 'cut' | 'maintain' | 'bulk';
 
+export type VoiceGender = 'male' | 'female' | 'system';
+export type MusicAppOption = 'spotify' | 'ytmusic' | 'applemusic' | 'none';
+export type WeightMode = 'total' | 'per_hand';
+export type OutdoorActivityType = 'run' | 'walk' | 'hike';
+
 export interface BodyProfile {
+  displayName?: string;
+  birthDate?: string; // YYYY-MM-DD
   age: number;
   sex: BiologicalSex;
+  gender?: BiologicalSex;
   heightCm: number;
   activityLevel: ActivityLevel;
   goal: NutritionGoal;
+  fitnessGoal?: NutritionGoal;
   dailyCalorieTarget: number;
   dailyProteinTarget: number;
   dailyStepTarget: number;
+}
+
+export interface GpsPoint {
+  lat: number;
+  lng: number;
+  timestamp: number;
+}
+
+export interface OutdoorRoute {
+  id: string;
+  name: string;
+  activityType: OutdoorActivityType;
+  startedAt: string;
+  completedAt: string;
+  durationSeconds: number;
+  distanceKm: number;
+  avgPaceMinPerKm: number | null;
+  caloriesBurned: number;
+  points: GpsPoint[];
+}
+
+export interface ExercisePR {
+  exerciseId: string;
+  maxWeightKg: number;
+  maxReps: number;
+  estimated1RM: number;
+  achievedAt: string;
+}
+
+export interface UnlockedAchievement {
+  id: string;
+  unlockedAt: string;
 }
 
 export type StepSource = 'manual' | 'health_connect';
@@ -171,6 +214,10 @@ export interface WeightEntry {
   id: string;
   date: string; // YYYY-MM-DD
   weightKg: number;
+  heightCm?: number;
+  bmi?: number;
+  age?: number;
+  loggedAt?: string;
   note?: string;
   source?: StepSource;
 }
@@ -182,6 +229,8 @@ export interface SavedMeal {
   protein: number;
   carbs?: number;
   fat?: number;
+  servingSize?: string;
+  isFavorite?: boolean;
 }
 
 export interface CalorieLogEntry {
@@ -256,14 +305,32 @@ export interface PlannedExercise {
   groupType?: ExerciseGroupType;
   setStyle?: SetStyle;
   workSeconds?: number;
+  isUnilateral?: boolean;
+  repsLeft?: string;
+  repsRight?: string;
+  weightMode?: WeightMode;
+  strapWeightKg?: number;
 }
 
 export interface WorkoutPlan {
   id: string;
   name: string;
   description?: string;
+  isActive?: boolean;
   scheduledDays: string[];
   exercises: PlannedExercise[];
+  warmupExercises?: PlannedExercise[];
+  cooldownExercises?: PlannedExercise[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkoutRoutine {
+  id: string;
+  name: string;
+  description?: string;
+  planIds: string[];
+  isActive?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -274,6 +341,11 @@ export interface CompletedSet {
   weight?: number;
   completed: boolean;
   isDropSet?: boolean;
+  isUnilateral?: boolean;
+  repsLeft?: string;
+  repsRight?: string;
+  weightMode?: WeightMode;
+  strapWeightKg?: number;
 }
 
 export interface WorkoutLogEntry {
@@ -291,16 +363,23 @@ export interface WorkoutLog {
   startedAt: string;
   completedAt: string;
   durationSeconds: number;
+  caloriesBurned?: number;
   entries: WorkoutLogEntry[];
 }
 
 export interface AppSettings {
   theme: AppTheme;
+  timeFormat: TimeFormat;
   weightUnit: WeightUnit;
   defaultRestSeconds: number;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   voiceEnabled: boolean;
+  voiceGender: VoiceGender;
+  autoStartRestTimer: boolean;
+  availableEquipment: Equipment[];
+  preferredMusicApp: MusicAppOption;
+  workoutPlaylistUrl?: string;
   workoutRemindersEnabled: boolean;
   workoutReminderTime: string; // HH:MM (24h)
   restTimerNotificationEnabled: boolean;
@@ -311,9 +390,18 @@ export interface AppSettings {
   syncWorkouts: boolean;
   syncWeight: boolean;
   syncNutrition: boolean;
+  autoBackupEnabled: boolean;
+  autoBackupFrequency: AutoBackupFrequency;
+  lastAutoBackupAt?: string;
 }
 
-export type ProgramEquipmentTag = 'Bodyweight' | 'Dumbbell' | 'Full Gym';
+export type ProgramEquipmentTag =
+  | 'Bodyweight'
+  | 'Dumbbell'
+  | 'Full Gym'
+  | 'Rings / Calisthenics'
+  | 'Mobility'
+  | 'HIIT';
 
 export interface ProgramProgressionModifier {
   extraSets?: number;
@@ -327,6 +415,8 @@ export interface ProgramDayTemplate {
   title: string;
   focus: string;
   exercises: PlannedExercise[];
+  warmupExercises?: PlannedExercise[];
+  cooldownExercises?: PlannedExercise[];
 }
 
 export interface ProgramScheduleDay {
@@ -364,6 +454,7 @@ export interface ProgramEnrollment {
 export interface FitnessState {
   exercises: Exercise[];
   plans: WorkoutPlan[];
+  routines: WorkoutRoutine[];
   logs: WorkoutLog[];
   settings: AppSettings;
   bodyProfile: BodyProfile;
@@ -371,6 +462,9 @@ export interface FitnessState {
   savedMeals: SavedMeal[];
   calorieLogs: CalorieLogEntry[];
   stepEntries: StepEntry[];
+  outdoorRoutes: OutdoorRoute[];
+  exercisePRs: Record<string, ExercisePR>;
+  unlockedAchievements: UnlockedAchievement[];
   favoriteExerciseIds: string[];
   activeProgram: ProgramEnrollment | null;
   customPrograms: WorkoutProgram[];

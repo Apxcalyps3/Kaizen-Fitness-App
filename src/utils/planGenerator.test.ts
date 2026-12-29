@@ -17,8 +17,8 @@ import {
 describe('CURATED_PROGRAMS & progression helpers', () => {
   const starterIds = new Set(STARTER_EXERCISES.map((ex) => ex.id));
 
-  it('ships 4 complete 30-day courses referencing only valid starter exercise IDs', () => {
-    expect(CURATED_PROGRAMS).toHaveLength(4);
+  it('ships 7 complete 30-day courses referencing only valid starter exercise IDs', () => {
+    expect(CURATED_PROGRAMS).toHaveLength(7);
 
     for (const program of CURATED_PROGRAMS) {
       expect(program.durationDays).toBe(30);
@@ -245,5 +245,29 @@ describe('planGenerator utilities', () => {
       .flatMap((p) => p.exercises.map((pe) => pe.exerciseId))
       .join(',');
     expect(sigA).not.toBe(sigB);
+  });
+
+  it('excludes high-intensity exercises from active_mobility and yoga_flexibility pools', () => {
+    const mobilityPool = filterExercisesForConfig(STARTER_EXERCISES, {
+      equipment: 'full_gym',
+      difficulty: 'Intermediate',
+      lowImpact: false,
+      category: 'active_mobility',
+      availableEquipment: [
+        'Bodyweight',
+        'Dumbbell',
+        'Barbell',
+        'Bench / Box',
+        'Pull-Up Bar',
+        'Cable',
+        'Machine',
+      ],
+    });
+    const names = new Set(mobilityPool.map((ex) => ex.name));
+    expect(mobilityPool.length).toBeGreaterThan(0);
+    expect(names.has('Handstand Push-Ups')).toBe(false);
+    expect(names.has('Battle Ropes')).toBe(false);
+    expect(names.has('Jump Rope')).toBe(false);
+    expect(names.has('Assault / Air Bike (Timed)')).toBe(false);
   });
 });

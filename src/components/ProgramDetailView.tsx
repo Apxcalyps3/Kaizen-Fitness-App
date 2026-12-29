@@ -130,11 +130,11 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
       )}
 
       {/* Program Summary Card */}
-      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 flex-wrap">
             {isEnrolledHere && (
-              <span className="text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]">
+              <span className="text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink">
                 Active
               </span>
             )}
@@ -186,7 +186,7 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
             <button
               type="button"
               onClick={() => handleLaunchDay(progress.nextDayNumber)}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
             >
               {progress.isCompleted ? (
                 <>
@@ -263,7 +263,7 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
           <button
             type="button"
             onClick={handleEnroll}
-            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
           >
             <Play className="h-4 w-4 fill-current" />
             Start This 30-Day Program
@@ -272,7 +272,7 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
       </div>
 
       {/* 30-Day Grid */}
-      <section className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-3.5 space-y-3 shadow-xs">
+      <section className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-3.5 space-y-3 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             30-Day Schedule
@@ -305,12 +305,12 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
                   isSelected ? 'ring-2 ring-emerald-500 ring-offset-1 ring-offset-white dark:ring-offset-slate-900' : ''
                 } ${
                   isCompleted
-                    ? 'bg-emerald-800 dark:bg-emerald-500 border-emerald-800 dark:border-emerald-400 text-white dark:text-[#04130D]'
+                    ? 'bg-emerald-800 dark:bg-emerald-500 border-emerald-800 dark:border-emerald-400 text-white dark:text-kaizen-cta-ink'
                     : isNext
                       ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 dark:border-emerald-400 text-emerald-900 dark:text-emerald-200'
                       : isRest
-                        ? 'bg-slate-50 dark:bg-[#0D1210] border-slate-200/80 dark:border-white/[0.05] text-slate-400 dark:text-slate-500'
-                        : 'bg-white dark:bg-[#171E1C] border-slate-200 dark:border-white/[0.07] text-slate-800 dark:text-slate-200 hover:border-emerald-500/40'
+                        ? 'bg-slate-50 dark:bg-kaizen-inset border-slate-200/80 dark:border-white/[0.05] text-slate-400 dark:text-slate-500'
+                        : 'bg-white dark:bg-kaizen-elevated border-slate-200 dark:border-white/[0.07] text-slate-800 dark:text-slate-200 hover:border-emerald-500/40'
                 }`}
               >
                 <span className="text-[11px] font-bold leading-none tabular-nums">
@@ -335,7 +335,7 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
 
       {/* Selected Day Preview Card */}
       {selectedDay && (
-        <section className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-2xl p-4 space-y-3 shadow-xs">
+        <section className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-2xl p-4 space-y-3 shadow-xs">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -409,7 +409,7 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleLaunchDay(selectedDay.dayNumber)}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
               >
                 {isSelectedCompleted ? (
                   <>

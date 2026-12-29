@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Plus, Search, Star, X } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
 import type {
@@ -133,7 +134,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
       <div
         role="dialog"
@@ -371,6 +372,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

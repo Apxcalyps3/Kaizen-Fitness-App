@@ -238,8 +238,8 @@ export function buildActivityCalendarIndex(
     const weekday = getWeekdayShort(dateKey);
     const completedWorkouts = logsByDate.get(dateKey) ?? [];
     const completedPlanIds = new Set(completedWorkouts.map((log) => log.planId));
-    const scheduledPlans = source.plans.filter((plan) =>
-      plan.scheduledDays.includes(weekday)
+    const scheduledPlans = source.plans.filter(
+      (plan) => plan.isActive !== false && plan.scheduledDays.includes(weekday)
     );
     const pendingScheduledPlans = scheduledPlans.filter(
       (plan) => !completedPlanIds.has(plan.id)

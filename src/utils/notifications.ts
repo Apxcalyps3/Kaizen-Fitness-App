@@ -86,6 +86,7 @@ export function buildReminderScheduleSpecs(
     const plansByWeekday = new Map<string, string[]>();
 
     for (const plan of plans) {
+      if (plan.isActive === false) continue;
       if (!Array.isArray(plan.scheduledDays) || plan.scheduledDays.length === 0) {
         continue;
       }

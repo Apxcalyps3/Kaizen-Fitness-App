@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OFFLINE_FOODS, type FoodItem } from '../data/foods';
 import {
   calculateFoodMacros,
+  filterFoodsByMacro,
   OFFLINE_ERROR_MESSAGE,
   parseOpenFoodFactsResponse,
   searchOfflineFoods,
@@ -88,6 +89,26 @@ describe('searchOfflineFoods', () => {
     expect(eggResults.some((f) => f.name === 'Whole Egg')).toBe(true);
 
     expect(searchOfflineFoods('   ', OFFLINE_FOODS)).toEqual([]);
+  });
+});
+
+describe('filterFoodsByMacro', () => {
+  it('filters offline foods by high protein, low carb, low calorie, and all', () => {
+    expect(filterFoodsByMacro(OFFLINE_FOODS, 'all')).toHaveLength(
+      OFFLINE_FOODS.length
+    );
+
+    const highProtein = filterFoodsByMacro(OFFLINE_FOODS, 'high_protein');
+    expect(highProtein.length).toBeGreaterThan(0);
+    expect(highProtein.every((f) => f.per100g.protein >= 15)).toBe(true);
+
+    const lowCarb = filterFoodsByMacro(OFFLINE_FOODS, 'low_carb');
+    expect(lowCarb.length).toBeGreaterThan(0);
+    expect(lowCarb.every((f) => f.per100g.carbs <= 10)).toBe(true);
+
+    const lowCal = filterFoodsByMacro(OFFLINE_FOODS, 'low_cal');
+    expect(lowCal.length).toBeGreaterThan(0);
+    expect(lowCal.every((f) => f.per100g.calories <= 100)).toBe(true);
   });
 });
 

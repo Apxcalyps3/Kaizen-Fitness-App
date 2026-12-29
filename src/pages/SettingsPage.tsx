@@ -14,7 +14,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
-import { REST_PRESETS } from '../types/workout';
+import {
+  EQUIPMENT_LIST,
+  REST_PRESETS,
+  type MusicAppOption,
+  type VoiceGender,
+} from '../types/workout';
 import {
   type HealthConnectPermissionStatus,
   type HealthConnectStatus,
@@ -46,6 +51,9 @@ export const SettingsPage: React.FC = () => {
     exportData,
     importData,
     resetData,
+    hasAutoBackupSnapshot,
+    runAutoBackupNow,
+    restoreAutoBackup,
   } = useFitnessStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
@@ -182,7 +190,7 @@ export const SettingsPage: React.FC = () => {
   };
 
   const scheduledPlansCount = plans.filter(
-    (p) => p.scheduledDays.length > 0
+    (p) => p.isActive !== false && p.scheduledDays.length > 0
   ).length;
 
   const handleToggleReminderSetting = async (
@@ -268,7 +276,7 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {/* Appearance, Units & Rest */}
-      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-4 shadow-xs">
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-4 shadow-xs">
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -278,7 +286,7 @@ export const SettingsPage: React.FC = () => {
               Switch between light & dark mode
             </div>
           </div>
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.07] rounded-full p-1">
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] rounded-full p-1">
             {([
               { id: 'dark', label: 'Dark', icon: Moon },
               { id: 'light', label: 'Light', icon: Sun },
@@ -292,11 +300,45 @@ export const SettingsPage: React.FC = () => {
                   onClick={() => updateSettings({ theme: id })}
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold transition-all ${
                     active
-                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]'
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              Time Format
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Clock display on the Home screen
+            </div>
+          </div>
+          <div className="grid grid-cols-2 shrink-0 bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] rounded-full p-1">
+            {([
+              { id: '12h', label: '12-Hour' },
+              { id: '24h', label: '24-Hour' },
+            ] as const).map(({ id, label }) => {
+              const active = (settings.timeFormat ?? '12h') === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updateSettings({ timeFormat: id })}
+                  className={`px-2.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                    active
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
                   {label}
                 </button>
               );
@@ -313,7 +355,7 @@ export const SettingsPage: React.FC = () => {
               Default display across plans
             </div>
           </div>
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.07] rounded-full p-1">
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] rounded-full p-1">
             {(['kg', 'lbs'] as const).map((unit) => {
               const active = settings.weightUnit === unit;
               return (
@@ -323,7 +365,7 @@ export const SettingsPage: React.FC = () => {
                   onClick={() => updateSettings({ weightUnit: unit })}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-bold uppercase transition-all ${
                     active
-                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]'
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -366,7 +408,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Timer Feedback */}
-      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl divide-y divide-slate-200 dark:divide-white/[0.06] shadow-xs">
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl divide-y divide-slate-200 dark:divide-white/[0.06] shadow-xs">
         <button
           type="button"
           onClick={() => updateSettings({ soundEnabled: !settings.soundEnabled })}
@@ -464,7 +506,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Notifications & Reminders */}
-      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3.5 shadow-xs">
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3.5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Bell className="h-4.5 w-4.5 text-emerald-800 dark:text-emerald-400 shrink-0" />
@@ -654,8 +696,146 @@ export const SettingsPage: React.FC = () => {
         </button>
       </div>
 
+      {/* Voice Coach, Music & Equipment Preferences */}
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-4 shadow-xs">
+        <div className="space-y-2">
+          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+            Voice Coach Gender
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'system', label: 'System' },
+                { id: 'male', label: 'Male' },
+                { id: 'female', label: 'Female' },
+              ] as { id: VoiceGender; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => updateSettings({ voiceGender: opt.id })}
+                className={`py-2 rounded-xl text-xs font-bold border transition-colors ${
+                  settings.voiceGender === opt.id
+                    ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400'
+                    : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.autoStartRestTimer}
+          onClick={() =>
+            updateSettings({ autoStartRestTimer: !settings.autoStartRestTimer })
+          }
+          className="w-full flex items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-800"
+        >
+          <div className="text-left">
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              Auto-Start Rest Timer
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Start countdown automatically when checking off a set
+            </div>
+          </div>
+          <div
+            className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+              settings.autoStartRestTimer
+                ? 'bg-emerald-800 dark:bg-emerald-600'
+                : 'bg-slate-300 dark:bg-slate-700'
+            }`}
+          >
+            <div
+              className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                settings.autoStartRestTimer ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </div>
+        </button>
+
+        <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+            Workout Music Integration
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { id: 'none', label: 'Off' },
+                { id: 'spotify', label: 'Spotify' },
+                { id: 'ytmusic', label: 'YouTube Music' },
+                { id: 'applemusic', label: 'Apple Music' },
+              ] as { id: MusicAppOption; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => updateSettings({ preferredMusicApp: opt.id })}
+                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-colors ${
+                  settings.preferredMusicApp === opt.id
+                    ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400'
+                    : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {settings.preferredMusicApp !== 'none' && (
+            <input
+              type="url"
+              value={settings.workoutPlaylistUrl ?? ''}
+              onChange={(e) =>
+                updateSettings({ workoutPlaylistUrl: e.target.value })
+              }
+              placeholder="Optional playlist link or URI (e.g. spotify:playlist:...)"
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+            />
+          )}
+          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5">
+            On Android, Kaizen sends native media play/pause/skip controls to your active Spotify, YouTube Music, or Apple Music app and launches your playlist via deep link. Full in-app OAuth streaming is not used because Spotify Web Playback requires Premium + a backend OAuth server, and YouTube Music has no public playback SDK.
+          </p>
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+            Available Equipment
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {EQUIPMENT_LIST.slice(0, 10).map((eq) => {
+              const selected = settings.availableEquipment.includes(eq);
+              return (
+                <button
+                  key={eq}
+                  type="button"
+                  onClick={() => {
+                    const next = selected
+                      ? settings.availableEquipment.filter((e) => e !== eq)
+                      : [...settings.availableEquipment, eq];
+                    updateSettings({
+                      availableEquipment: next.length > 0 ? next : ['Bodyweight'],
+                    });
+                  }}
+                  className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                    selected
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400'
+                      : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  {eq}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       {/* Health Connect & App Sync */}
-      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2.5 min-w-0">
             <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-800 dark:text-emerald-400 shrink-0 mt-0.5">
@@ -793,7 +973,7 @@ export const SettingsPage: React.FC = () => {
             type="button"
             disabled={hcSyncing}
             onClick={() => void handleSyncNow()}
-            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all disabled:opacity-60"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${hcSyncing ? 'animate-spin' : ''}`}
@@ -804,7 +984,7 @@ export const SettingsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => void handleManageConnectedApps()}
-            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-slate-100 dark:bg-[#171E1C] border border-slate-200 dark:border-white/[0.08] hover:border-emerald-700/50 text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[42px] transition-colors"
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-slate-100 dark:bg-kaizen-elevated border border-slate-200 dark:border-white/[0.08] hover:border-emerald-700/50 text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[42px] transition-colors"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             Manage Connected Apps
@@ -819,15 +999,115 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Backup & Restore */}
-      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3.5 shadow-xs">
         <div>
           <div className="text-sm font-semibold text-slate-900 dark:text-white">
             Backup & Restore
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            Save your plans, custom exercises, and history as a JSON file
+            Save your plans, routines, custom exercises, and history locally
           </div>
         </div>
+
+        {/* Automatic Local Backup */}
+        <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.autoBackupEnabled}
+            onClick={() =>
+              updateSettings({ autoBackupEnabled: !settings.autoBackupEnabled })
+            }
+            className="w-full flex items-center justify-between gap-3"
+          >
+            <div className="text-left min-w-0">
+              <div className="text-xs font-bold text-slate-900 dark:text-white">
+                Automatic Local Backup
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {settings.lastAutoBackupAt
+                  ? `Last snapshot: ${new Date(settings.lastAutoBackupAt).toLocaleString()}`
+                  : 'Pending first snapshot'}
+              </div>
+            </div>
+            <div
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                settings.autoBackupEnabled
+                  ? 'bg-emerald-800 dark:bg-emerald-500'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <div
+                className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                  settings.autoBackupEnabled ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </div>
+          </button>
+
+          {settings.autoBackupEnabled && (
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Frequency
+              </span>
+              <div className="grid grid-cols-2 bg-white dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.08] rounded-full p-0.5">
+                {(['daily', 'weekly'] as const).map((freq) => {
+                  const active = settings.autoBackupFrequency === freq;
+                  return (
+                    <button
+                      key={freq}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => updateSettings({ autoBackupFrequency: freq })}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold capitalize transition-colors ${
+                        active
+                          ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {freq}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                const res = runAutoBackupNow();
+                setStatusMessage({
+                  type: res.ok ? 'success' : 'error',
+                  text: res.ok
+                    ? 'Automatic backup snapshot saved locally.'
+                    : 'Could not save snapshot (storage full or blocked).',
+                });
+              }}
+              className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-[11px] font-bold min-h-[38px]"
+            >
+              Back Up Now
+            </button>
+            <button
+              type="button"
+              disabled={!hasAutoBackupSnapshot}
+              onClick={() => {
+                const res = restoreAutoBackup();
+                setStatusMessage({
+                  type: res.ok ? 'success' : 'error',
+                  text: res.ok
+                    ? 'Restored latest automatic backup snapshot!'
+                    : res.error ?? 'Could not restore snapshot.',
+                });
+              }}
+              className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-200 min-h-[38px] disabled:opacity-45"
+            >
+              Restore Snapshot
+            </button>
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -856,7 +1136,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Reset */}
-      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
         {!confirmReset ? (
           <button
             type="button"
@@ -899,7 +1179,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       <p className="text-center text-[11px] text-slate-400 dark:text-slate-500 pt-1">
-        Kaizen v1.3.0 · 100% Offline-First
+        Kaizen v1.5.0 · 100% Offline-First
       </p>
     </div>
   );

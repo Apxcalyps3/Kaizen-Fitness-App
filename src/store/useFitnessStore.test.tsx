@@ -951,7 +951,7 @@ describe('nutrition utilities', () => {
   it('supports 30-day program enrollment, day completion, custom programs, and batch plan generation', () => {
     const { result } = renderHook(() => useFitnessStore(), { wrapper });
 
-    expect(result.current.programs.length).toBe(4);
+    expect(result.current.programs.length).toBe(7);
     expect(result.current.activeProgram).toBeNull();
     expect(result.current.customPrograms).toEqual([]);
 
@@ -1002,7 +1002,7 @@ describe('nutrition utilities', () => {
       result.current.saveCustomProgram(customProg, true);
     });
     expect(result.current.customPrograms).toHaveLength(1);
-    expect(result.current.programs.length).toBe(5);
+    expect(result.current.programs.length).toBe(8);
     expect(result.current.activeProgram?.programId).toBe('prog-custom-test');
 
     act(() => {
@@ -1049,7 +1049,7 @@ describe('nutrition utilities', () => {
     expect(result.current.plans.some((p) => p.id === 'plan-legacy')).toBe(true);
     expect(result.current.activeProgram).toBeNull();
     expect(result.current.customPrograms).toEqual([]);
-    expect(result.current.programs.length).toBe(4);
+    expect(result.current.programs.length).toBe(7);
     expect(result.current.settings.voiceEnabled).toBe(false);
     expect(result.current.settings.workoutRemindersEnabled).toBe(false);
     expect(result.current.settings.workoutReminderTime).toBe('18:00');
@@ -1173,5 +1173,98 @@ describe('nutrition utilities', () => {
     expect(syncedMeal?.calories).toBe(2050);
     expect(syncedMeal?.protein).toBe(145);
     expect(syncedMeal?.source).toBe('health_connect');
+  });
+
+  it('hydrates v1.4.1 saves into v1.5.0 fields and supports togglePlanActive, outdoor routes & step achievements', () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        exercises: [],
+        plans: [
+          {
+            id: 'plan-v141',
+            name: 'Push Day',
+            scheduledDays: ['Mon', 'Thu'],
+            exercises: [
+              { id: 'pe-1', exerciseId: 'ex-bench-press', sets: 3, reps: '8', restSeconds: 90 },
+            ],
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+        logs: [],
+        settings: {
+          theme: 'dark',
+          weightUnit: 'kg',
+          defaultRestSeconds: 90,
+          soundEnabled: true,
+          hapticsEnabled: true,
+        },
+      })
+    );
+
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+
+    // Legacy plan defaults to active & all v1.5.0 fields get safe defaults
+    expect(result.current.plans[0].isActive).toBe(true);
+    expect(result.current.settings.voiceGender).toBe('system');
+    expect(result.current.settings.autoStartRestTimer).toBe(true);
+    expect(Array.isArray(result.current.settings.availableEquipment)).toBe(true);
+    expect(result.current.settings.preferredMusicApp).toBe('none');
+    expect(result.current.outdoorRoutes).toEqual([]);
+    expect(result.current.exercisePRs).toEqual({});
+    expect(result.current.unlockedAchievements).toEqual([]);
+
+    // togglePlanActive flips state cleanly
+    act(() => {
+      result.current.togglePlanActive('plan-v141');
+    });
+    expect(result.current.plans[0].isActive).toBe(false);
+    act(() => {
+      result.current.togglePlanActive('plan-v141');
+    });
+    expect(result.current.plans[0].isActive).toBe(true);
+
+    // updateBodyProfile keeps sex/gender and goal/fitnessGoal in sync
+    act(() => {
+      result.current.updateBodyProfile({ gender: 'female', fitnessGoal: 'cut' });
+    });
+    expect(result.current.bodyProfile.sex).toBe('female');
+    expect(result.current.bodyProfile.gender).toBe('female');
+    expect(result.current.bodyProfile.goal).toBe('cut');
+    expect(result.current.bodyProfile.fitnessGoal).toBe('cut');
+
+    // incrementStepsForDate unlocks 10K steps achievement
+    act(() => {
+      result.current.incrementStepsForDate('2026-12-28', 10000);
+    });
+    expect(
+      result.current.unlockedAchievements.some((a) => a.id === 'ach-steps-10k')
+    ).toBe(true);
+
+    // addOutdoorRoute & deleteOutdoorRoute persist cleanly
+    let routeId = '';
+    act(() => {
+      const saved = result.current.addOutdoorRoute({
+        name: 'Morning Loop',
+        activityType: 'run',
+        startedAt: '2026-12-28T06:00:00.000Z',
+        completedAt: '2026-12-28T06:30:00.000Z',
+        durationSeconds: 1800,
+        distanceKm: 5,
+        avgPaceMinPerKm: 6,
+        caloriesBurned: 350,
+        points: [
+          { lat: 14.5995, lng: 120.9842, timestamp: 1 },
+          { lat: 14.6045, lng: 120.9892, timestamp: 2 },
+        ],
+      });
+      routeId = saved.id;
+    });
+    expect(result.current.outdoorRoutes).toHaveLength(1);
+    act(() => {
+      result.current.deleteOutdoorRoute(routeId);
+    });
+    expect(result.current.outdoorRoutes).toHaveLength(0);
   });
 });

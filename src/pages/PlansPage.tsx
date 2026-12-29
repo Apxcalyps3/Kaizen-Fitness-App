@@ -2,34 +2,58 @@ import React, { useEffect, useState } from 'react';
 import {
   Calendar,
   CalendarRange,
+  Check,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Copy,
   Dumbbell,
   Edit3,
+  Layers,
+  Pencil,
   Play,
   Plus,
   Sparkles,
   Trash2,
+  X,
+  ZoomIn,
 } from 'lucide-react';
+import { MuscleDiagram } from '../components/MuscleDiagram';
+import { MuscleZoomModal } from '../components/MuscleZoomModal';
 import { PlanGeneratorModal } from '../components/PlanGeneratorModal';
 import { ProgramDetailView } from '../components/ProgramDetailView';
 import { buildProgramDayPlan, getProgramProgress } from '../data/programs';
 import { useFitnessStore } from '../store/useFitnessStore';
 import {
   SET_STYLE_LABELS,
+  TARGET_MUSCLE_LABELS,
+  type TargetMuscle,
   type WorkoutPlan,
   type WorkoutProgram,
 } from '../types/workout';
 import type { GeneratorOutputMode } from '../utils/planGenerator';
+import {
+  analyzePlanInsights,
+  type PlanIntensity,
+} from '../utils/planInsights';
 import { summarizePlanFeatures } from '../utils/workoutStructure';
+
+function intensityBadgeClasses(intensity: PlanIntensity): string {
+  if (intensity === 'High') {
+    return 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-800 dark:text-rose-300';
+  }
+  if (intensity === 'Moderate') {
+    return 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/35 text-amber-800 dark:text-amber-300';
+  }
+  return 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-300';
+}
 
 interface PlansPageProps {
   onCreatePlan: () => void;
   onEditPlan: (planId: string) => void;
   onStartWorkout: (planId: string) => void;
-  initialSubTab?: 'plans' | 'programs';
-  onSubTabChange?: (subTab: 'plans' | 'programs') => void;
+  initialSubTab?: 'plans' | 'routines' | 'programs';
+  onSubTabChange?: (subTab: 'plans' | 'routines' | 'programs') => void;
   openProgramId?: string | null;
   onOpenProgramIdChange?: (programId: string | null) => void;
   onStartProgramDay?: (
@@ -43,7 +67,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
   onCreatePlan,
   onEditPlan,
   onStartWorkout,
-  initialSubTab = 'plans',
+  initialSubTab = 'routines',
   onSubTabChange,
   openProgramId = null,
   onOpenProgramIdChange,
@@ -51,18 +75,36 @@ export const PlansPage: React.FC<PlansPageProps> = ({
 }) => {
   const {
     plans,
+    routines,
     programs,
     activeProgram,
+    renamePlan,
+    togglePlanActive,
     deletePlan,
     duplicatePlan,
+    createRoutine,
+    updateRoutine,
+    deleteRoutine,
+    toggleRoutineActive,
     deleteCustomProgram,
     getExerciseById,
     getProgramById,
     settings,
   } = useFitnessStore();
 
-  const [subTab, setSubTab] = useState<'plans' | 'programs'>(initialSubTab);
+  const [subTab, setSubTab] = useState<'plans' | 'routines' | 'programs'>(initialSubTab);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [renamingPlanId, setRenamingPlanId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [showRoutineForm, setShowRoutineForm] = useState(false);
+  const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
+  const [routineName, setRoutineName] = useState('');
+  const [routineDesc, setRoutineDesc] = useState('');
+  const [routinePlanIds, setRoutinePlanIds] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedPlanIds, setSelectedPlanIds] = useState<string[]>([]);
+  const [quickGroupName, setQuickGroupName] = useState('');
+  const [quickGroupDesc, setQuickGroupDesc] = useState('');
   const [localOpenProgramId, setLocalOpenProgramId] = useState<string | null>(
     openProgramId
   );
@@ -70,6 +112,20 @@ export const PlansPage: React.FC<PlansPageProps> = ({
   const [generatorDefaultMode, setGeneratorDefaultMode] =
     useState<GeneratorOutputMode>('weekly_split');
   const [toast, setToast] = useState<string | null>(null);
+  const [expandedRoutinePlanKeys, setExpandedRoutinePlanKeys] = useState<string[]>([]);
+  const toggleRoutinePlanExpanded = (key: string) => {
+    setExpandedRoutinePlanKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+  const [zoomTarget, setZoomTarget] = useState<{
+    title: string;
+    subtitle?: string;
+    classification: string;
+    intensity: PlanIntensity;
+    primaryMuscles: TargetMuscle[];
+    secondaryMuscles: TargetMuscle[];
+  } | null>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -86,9 +142,66 @@ export const PlansPage: React.FC<PlansPageProps> = ({
     }, 2800);
   };
 
-  const handleSetSubTab = (next: 'plans' | 'programs') => {
+  const handleSetSubTab = (next: 'plans' | 'routines' | 'programs') => {
     setSubTab(next);
     onSubTabChange?.(next);
+  };
+
+  const resetRoutineForm = () => {
+    setShowRoutineForm(false);
+    setEditingRoutineId(null);
+    setRoutineName('');
+    setRoutineDesc('');
+    setRoutinePlanIds([]);
+  };
+
+  const resetSelectMode = () => {
+    setSelectMode(false);
+    setSelectedPlanIds([]);
+    setQuickGroupName('');
+    setQuickGroupDesc('');
+  };
+
+  const toggleSelectPlan = (planId: string) => {
+    setSelectedPlanIds((curr) =>
+      curr.includes(planId) ? curr.filter((id) => id !== planId) : [...curr, planId]
+    );
+  };
+
+  const handleGroupSelectedPlans = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickGroupName.trim();
+    if (!trimmed || selectedPlanIds.length === 0) return;
+    createRoutine({
+      name: trimmed,
+      description: quickGroupDesc,
+      planIds: selectedPlanIds,
+    });
+    const count = selectedPlanIds.length;
+    resetSelectMode();
+    handleSetSubTab('routines');
+    showToast(`Grouped ${count} plan${count === 1 ? '' : 's'} into "${trimmed}".`);
+  };
+
+  const handleSaveRoutine = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!routineName.trim() || routinePlanIds.length === 0) return;
+    if (editingRoutineId) {
+      updateRoutine(editingRoutineId, {
+        name: routineName,
+        description: routineDesc,
+        planIds: routinePlanIds,
+      });
+      showToast('Routine updated.');
+    } else {
+      createRoutine({
+        name: routineName,
+        description: routineDesc,
+        planIds: routinePlanIds,
+      });
+      showToast('Routine created.');
+    }
+    resetRoutineForm();
   };
 
   const handleSetOpenProgramId = (nextId: string | null) => {
@@ -123,12 +236,13 @@ export const PlansPage: React.FC<PlansPageProps> = ({
       {/* Sub-tab switcher */}
       <div
         role="tablist"
-        aria-label="Plans and Programs sections"
-        className="grid grid-cols-2 bg-slate-200/70 dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1"
+        aria-label="Routines, Programs and Full Plan List sections"
+        className="grid grid-cols-[1fr_1fr_1.25fr] bg-slate-200/70 dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1"
       >
         {([
-          { id: 'plans', label: 'My Plans', icon: ClipboardList },
+          { id: 'routines', label: 'Routines', icon: Layers },
           { id: 'programs', label: 'Programs', icon: CalendarRange },
+          { id: 'plans', label: 'Full Plan List', icon: ClipboardList },
         ] as const).map(({ id, label, icon: Icon }) => {
           const active = subTab === id;
           return (
@@ -138,13 +252,13 @@ export const PlansPage: React.FC<PlansPageProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => handleSetSubTab(id)}
-              className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-bold transition-all min-h-[38px] ${
+              className={`inline-flex items-center justify-center gap-1 px-1.5 py-2 rounded-full text-[11px] font-bold whitespace-nowrap transition-all min-h-[38px] ${
                 active
-                  ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] shadow-xs dark:shadow-[0_0_16px_rgba(16,185,129,0.35)]'
+                  ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-3.5 w-3.5 shrink-0" />
               {label}
             </button>
           );
@@ -166,7 +280,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                Workout Plans
+                Full Plan List
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {plans.length} plan{plans.length === 1 ? '' : 's'} saved offline
@@ -184,13 +298,85 @@ export const PlansPage: React.FC<PlansPageProps> = ({
               <button
                 type="button"
                 onClick={onCreatePlan}
-                className="inline-flex items-center gap-1 px-3.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all shrink-0"
+                className="inline-flex items-center gap-1 px-3.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all shrink-0"
               >
                 <Plus className="h-4 w-4" />
                 New Plan
               </button>
             </div>
           </div>
+
+          {plans.length > 0 && !selectMode && (
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectMode(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-kaizen-surface hover:border-emerald-500/50 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                <Layers className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
+                Select Plans to Group into Routine
+              </button>
+            </div>
+          )}
+
+          {plans.length > 0 && selectMode && (
+            <form
+              onSubmit={handleGroupSelectedPlans}
+              className="bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-400/70 dark:border-emerald-500/40 rounded-2xl p-3.5 space-y-2.5 shadow-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-emerald-950 dark:text-emerald-200">
+                  {selectedPlanIds.length} of {plans.length} selected
+                </span>
+                <div className="flex items-center gap-2 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedPlanIds(
+                        selectedPlanIds.length === plans.length
+                          ? []
+                          : plans.map((p) => p.id)
+                      )
+                    }
+                    className="text-emerald-800 dark:text-emerald-300 hover:underline"
+                  >
+                    {selectedPlanIds.length === plans.length ? 'Clear' : 'Select All'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetSelectMode}
+                    className="text-slate-500 dark:text-slate-400 hover:underline"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              <input
+                type="text"
+                aria-label="New routine name"
+                value={quickGroupName}
+                onChange={(e) => setQuickGroupName(e.target.value)}
+                placeholder="Routine name (e.g., Push / Pull / Legs)"
+                className="w-full bg-white dark:bg-slate-950 border border-emerald-300 dark:border-emerald-500/40 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-400"
+              />
+              <input
+                type="text"
+                aria-label="New routine description"
+                value={quickGroupDesc}
+                onChange={(e) => setQuickGroupDesc(e.target.value)}
+                placeholder="Optional description"
+                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-400"
+              />
+              <button
+                type="submit"
+                disabled={!quickGroupName.trim() || selectedPlanIds.length === 0}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold disabled:opacity-45 min-h-[40px]"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                Group {selectedPlanIds.length || ''} Plan{selectedPlanIds.length === 1 ? '' : 's'} into Routine
+              </button>
+            </form>
+          )}
 
           {plans.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-3 shadow-xs">
@@ -232,26 +418,199 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                 const remainingCount = Math.max(0, plan.exercises.length - 3);
                 const isConfirmingDelete = confirmDeleteId === plan.id;
                 const features = summarizePlanFeatures(plan.exercises);
+                const isPlanActive = plan.isActive !== false;
+                const isSelected = selectedPlanIds.includes(plan.id);
+                const insights = analyzePlanInsights(plan, getExerciseById);
 
                 return (
                   <div
                     key={plan.id}
-                    className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-2xl p-4 space-y-3 shadow-xs"
+                    onClick={selectMode ? () => toggleSelectPlan(plan.id) : undefined}
+                    role={selectMode ? 'checkbox' : undefined}
+                    aria-checked={selectMode ? isSelected : undefined}
+                    className={`bg-white dark:bg-kaizen-surface border rounded-2xl p-4 space-y-3 shadow-xs transition-all ${
+                      selectMode ? 'cursor-pointer select-none' : ''
+                    } ${
+                      selectMode && isSelected
+                        ? 'border-emerald-600 dark:border-emerald-400 ring-2 ring-emerald-600/30 dark:ring-emerald-400/30'
+                        : isPlanActive
+                          ? 'border-slate-200 dark:border-white/[0.07]'
+                          : 'border-dashed border-slate-300 dark:border-slate-700 opacity-75'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
-                          {plan.name}
-                        </h3>
+                      {selectMode && (
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 h-5 w-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                            isSelected
+                              ? 'bg-emerald-800 dark:bg-emerald-500 border-emerald-800 dark:border-emerald-400 text-white dark:text-kaizen-cta-ink'
+                              : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-950'
+                          }`}
+                        >
+                          {isSelected && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        {renamingPlanId === plan.id ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              if (renameDraft.trim()) {
+                                renamePlan(plan.id, renameDraft.trim());
+                                showToast('Plan renamed.');
+                              }
+                              setRenamingPlanId(null);
+                            }}
+                            className="flex items-center gap-1.5"
+                          >
+                            <input
+                              type="text"
+                              autoFocus
+                              aria-label="New plan name"
+                              value={renameDraft}
+                              onChange={(e) => setRenameDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  setRenamingPlanId(null);
+                                }
+                              }}
+                              className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-950 border border-emerald-600 dark:border-emerald-400 rounded-lg px-2.5 py-1 text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              aria-label="Save plan name"
+                              className="h-8 w-8 rounded-lg bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink flex items-center justify-center shrink-0"
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Cancel rename"
+                              onClick={() => setRenamingPlanId(null)}
+                              className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 flex items-center justify-center shrink-0"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </form>
+                        ) : (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
+                              {plan.name}
+                            </h3>
+                            <button
+                              type="button"
+                              aria-label={`Rename ${plan.name}`}
+                              title="Rename plan"
+                              onClick={() => {
+                                setRenamingPlanId(plan.id);
+                                setRenameDraft(plan.name);
+                              }}
+                              className="h-7 w-7 rounded-lg text-slate-400 hover:text-emerald-800 dark:hover:text-emerald-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center shrink-0"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            {!isPlanActive && (
+                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0">
+                                Paused
+                              </span>
+                            )}
+                          </div>
+                        )}
                         {plan.description && (
                           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
                             {plan.description}
                           </p>
                         )}
                       </div>
-                      <span className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-300">
-                        {plan.exercises.length} ex · {totalSets} sets
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={isPlanActive}
+                          aria-label={`${isPlanActive ? 'Deactivate' : 'Activate'} ${plan.name}`}
+                          onClick={() => togglePlanActive(plan.id)}
+                          title={isPlanActive ? 'Active on calendar & reminders' : 'Paused (hidden from calendar & reminders)'}
+                          className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                            isPlanActive
+                              ? 'bg-emerald-800 dark:bg-emerald-500'
+                              : 'bg-slate-300 dark:bg-slate-700'
+                          }`}
+                        >
+                          <div
+                            className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                              isPlanActive ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="shrink-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-300">
+                            {plan.exercises.length} ex · {totalSets} sets
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200">
+                            {insights.classification}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${intensityBadgeClasses(
+                              insights.intensity
+                            )}`}
+                          >
+                            {insights.intensity} Intensity
+                          </span>
+                        </div>
+                        {insights.primaryMuscles.length > 0 && (
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {insights.primaryMuscles.slice(0, 4).map((m) => (
+                              <span
+                                key={m}
+                                className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25"
+                              >
+                                {TARGET_MUSCLE_LABELS[m]}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {!isPlanActive && (
+                          <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                            Hidden from calendar & alerts · still startable
+                          </span>
+                        )}
+                      </div>
+                      {insights.primaryMuscles.length > 0 && (
+                        <button
+                          type="button"
+                          aria-label={`Zoom target muscles for ${plan.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setZoomTarget({
+                              title: plan.name,
+                              subtitle: `${plan.exercises.length} exercises · ${totalSets} sets`,
+                              classification: insights.classification,
+                              intensity: insights.intensity,
+                              primaryMuscles: insights.primaryMuscles,
+                              secondaryMuscles: insights.secondaryMuscles,
+                            });
+                          }}
+                          className="group relative shrink-0 rounded-2xl cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                          <MuscleDiagram
+                            compact
+                            primaryMuscles={insights.primaryMuscles}
+                            secondaryMuscles={insights.secondaryMuscles}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-1 right-1 h-5 w-5 rounded-full bg-white/95 dark:bg-kaizen-surface/95 border border-slate-200 dark:border-white/[0.12] text-emerald-800 dark:text-emerald-300 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform"
+                          >
+                            <ZoomIn className="h-3 w-3" />
+                          </span>
+                        </button>
+                      )}
                     </div>
 
                     {(features.hasSuperset ||
@@ -348,7 +707,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                           type="button"
                           onClick={() => onStartWorkout(plan.id)}
                           disabled={plan.exercises.length === 0}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:bg-slate-200 dark:disabled:bg-[#1E2724] disabled:text-slate-400 dark:disabled:text-slate-500 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:bg-slate-200 dark:disabled:bg-[#1E2724] disabled:text-slate-400 dark:disabled:text-slate-500 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
                         >
                           <Play className="h-4 w-4 fill-current" />
                           Start
@@ -387,6 +746,357 @@ export const PlansPage: React.FC<PlansPageProps> = ({
         </div>
       )}
 
+      {/* ==================== ROUTINES SUB-TAB ==================== */}
+      {subTab === 'routines' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                Routines
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                Group related workout plans together
+              </p>
+            </div>
+            {!showRoutineForm && (
+              <button
+                type="button"
+                onClick={() => setShowRoutineForm(true)}
+                className="inline-flex items-center gap-1 px-3.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[42px] shrink-0"
+              >
+                <Plus className="h-4 w-4" />
+                New Routine
+              </button>
+            )}
+          </div>
+
+          {showRoutineForm && (
+            <form
+              onSubmit={handleSaveRoutine}
+              className="bg-white dark:bg-kaizen-surface border border-emerald-300/80 dark:border-emerald-500/35 rounded-2xl p-4 space-y-3 shadow-xs"
+            >
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                {editingRoutineId ? 'Edit Routine' : 'Create Routine'}
+              </h3>
+              <input
+                type="text"
+                aria-label="Routine name"
+                value={routineName}
+                onChange={(e) => setRoutineName(e.target.value)}
+                placeholder="e.g., Push / Pull / Legs Split"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-400"
+              />
+              <input
+                type="text"
+                aria-label="Routine description"
+                value={routineDesc}
+                onChange={(e) => setRoutineDesc(e.target.value)}
+                placeholder="Optional note (e.g., 4-week strength block)"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-700 dark:focus:border-emerald-400"
+              />
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Select Plans to Group ({routinePlanIds.length})
+                </span>
+                {plans.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Create a workout plan first to add it to a routine.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                    {plans.map((p) => {
+                      const checked = routinePlanIds.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() =>
+                            setRoutinePlanIds((curr) =>
+                              curr.includes(p.id)
+                                ? curr.filter((id) => id !== p.id)
+                                : [...curr, p.id]
+                            )
+                          }
+                          className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors ${
+                            checked
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-semibold'
+                              : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <span className="truncate">{p.name}</span>
+                          {checked && <Check className="h-3.5 w-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={resetRoutineForm}
+                  className="flex-1 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!routineName.trim() || routinePlanIds.length === 0}
+                  className="flex-1 py-2 rounded-xl bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink text-xs font-bold disabled:opacity-45"
+                >
+                  {editingRoutineId ? 'Save Routine' : 'Create Routine'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {routines.length === 0 && !showRoutineForm ? (
+            <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-2xl p-8 text-center space-y-2.5">
+              <div className="h-12 w-12 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 flex items-center justify-center mx-auto">
+                <Layers className="h-6 w-6 text-emerald-800 dark:text-emerald-400" />
+              </div>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                No routines yet
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
+                Group workout plans into a routine to toggle an entire split active or paused in one tap.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {routines
+                .filter((routine) => routine.id !== editingRoutineId)
+                .map((routine) => {
+                const isRoutineActive = routine.isActive !== false;
+                const groupedPlans = routine.planIds
+                  .map((pid) => plans.find((p) => p.id === pid))
+                  .filter((p): p is WorkoutPlan => Boolean(p));
+                const allRoutineExercises = groupedPlans.flatMap((p) => p.exercises);
+                const totalRoutineSets = allRoutineExercises.reduce((sum, pe) => sum + pe.sets, 0);
+                const routineInsights =
+                  allRoutineExercises.length > 0
+                    ? analyzePlanInsights(
+                        {
+                          name: routine.name,
+                          exercises: allRoutineExercises,
+                        },
+                        getExerciseById
+                      )
+                    : null;
+
+                return (
+                  <div
+                    key={routine.id}
+                    className={`bg-white dark:bg-kaizen-surface border rounded-2xl p-4 space-y-3 shadow-xs ${
+                      isRoutineActive
+                        ? 'border-slate-200 dark:border-white/[0.07]'
+                        : 'border-dashed border-slate-300 dark:border-slate-700 opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
+                            {routine.name}
+                          </h3>
+                          {!isRoutineActive && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0">
+                              Paused
+                            </span>
+                          )}
+                        </div>
+                        {routine.description && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            {routine.description}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isRoutineActive}
+                        aria-label={`${isRoutineActive ? 'Pause' : 'Activate'} ${routine.name} routine`}
+                        onClick={() => toggleRoutineActive(routine.id)}
+                        className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                          isRoutineActive
+                            ? 'bg-emerald-800 dark:bg-emerald-500'
+                            : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                            isRoutineActive ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {routineInsights && routineInsights.primaryMuscles.length > 0 && (
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="shrink-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-300">
+                              {groupedPlans.length} plan{groupedPlans.length === 1 ? '' : 's'} · {totalRoutineSets} sets
+                            </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200">
+                              {routineInsights.classification}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${intensityBadgeClasses(
+                                routineInsights.intensity
+                              )}`}
+                            >
+                              {routineInsights.intensity} Intensity
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {routineInsights.primaryMuscles.slice(0, 4).map((m) => (
+                              <span
+                                key={m}
+                                className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25"
+                              >
+                                {TARGET_MUSCLE_LABELS[m]}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Zoom target muscles for ${routine.name}`}
+                          onClick={() =>
+                            setZoomTarget({
+                              title: routine.name,
+                              subtitle: `${groupedPlans.length} plan${groupedPlans.length === 1 ? '' : 's'} · ${allRoutineExercises.length} exercises · ${totalRoutineSets} sets`,
+                              classification: routineInsights.classification,
+                              intensity: routineInsights.intensity,
+                              primaryMuscles: routineInsights.primaryMuscles,
+                              secondaryMuscles: routineInsights.secondaryMuscles,
+                            })
+                          }
+                          className="group relative shrink-0 rounded-2xl cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                          <MuscleDiagram
+                            compact
+                            primaryMuscles={routineInsights.primaryMuscles}
+                            secondaryMuscles={routineInsights.secondaryMuscles}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-1 right-1 h-5 w-5 rounded-full bg-white/95 dark:bg-kaizen-surface/95 border border-slate-200 dark:border-white/[0.12] text-emerald-800 dark:text-emerald-300 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform"
+                          >
+                            <ZoomIn className="h-3 w-3" />
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      {groupedPlans.map((p) => {
+                        const rowKey = `${routine.id}:${p.id}`;
+                        const isExpanded = expandedRoutinePlanKeys.includes(rowKey);
+                        return (
+                          <div
+                            key={p.id}
+                            className="rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 overflow-hidden"
+                          >
+                            <div className="flex items-center justify-between gap-2 px-3 py-2">
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                onClick={() => toggleRoutinePlanExpanded(rowKey)}
+                                className="flex-1 min-w-0 flex items-center gap-2 text-left"
+                              >
+                                <ChevronDown
+                                  className={`h-4 w-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                                    isExpanded ? 'rotate-180 text-emerald-700 dark:text-emerald-400' : ''
+                                  }`}
+                                />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                    {p.name}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                    {p.scheduledDays.length > 0 ? p.scheduledDays.join(', ') : 'Unscheduled'} · {p.exercises.length} ex
+                                  </div>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onStartWorkout(p.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink text-[11px] font-bold shrink-0"
+                              >
+                                <Play className="h-3 w-3 fill-current" />
+                                Start
+                              </button>
+                            </div>
+                            {isExpanded && (
+                              <div className="border-t border-slate-200/70 dark:border-slate-800/80 px-3 py-2 space-y-1.5">
+                                {p.exercises.length === 0 ? (
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    No exercises in this plan yet.
+                                  </p>
+                                ) : (
+                                  <ul className="space-y-1">
+                                    {p.exercises.map((pe) => (
+                                      <li
+                                        key={pe.id}
+                                        className="flex items-center justify-between gap-2 text-[11px]"
+                                      >
+                                        <span className="text-slate-700 dark:text-slate-200 truncate">
+                                          {getExerciseById(pe.exerciseId)?.name ?? 'Exercise'}
+                                        </span>
+                                        <span className="text-slate-500 dark:text-slate-400 font-medium tabular-nums shrink-0">
+                                          {pe.sets} × {pe.reps}
+                                          {pe.weight !== undefined ? ` · ${pe.weight}${settings.weightUnit}` : ''}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${routine.name}`}
+                        onClick={() => {
+                          setEditingRoutineId(routine.id);
+                          setRoutineName(routine.name);
+                          setRoutineDesc(routine.description ?? '');
+                          setRoutinePlanIds([...routine.planIds]);
+                          setShowRoutineForm(true);
+                        }}
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${routine.name}`}
+                        onClick={() => {
+                          deleteRoutine(routine.id);
+                          showToast('Routine deleted.');
+                        }}
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 hover:text-rose-500 inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ==================== PROGRAMS SUB-TAB ==================== */}
       {subTab === 'programs' &&
         (openedProgram ? (
@@ -415,10 +1125,10 @@ export const PlansPage: React.FC<PlansPageProps> = ({
 
             {/* Active Program Hero Banner */}
             {enrolledProgram && enrolledProgress && (
-              <div className="rounded-3xl border border-emerald-300/80 dark:border-emerald-400/30 bg-gradient-to-br from-emerald-50 via-white to-emerald-100/50 dark:from-[#122D23] dark:via-[#121716] dark:to-[#0C1411] p-4 space-y-3 shadow-sm dark:shadow-[0_8px_28px_-10px_rgba(16,185,129,0.35)]">
+              <div className="rounded-3xl border border-emerald-300/80 dark:border-emerald-400/25 bg-gradient-to-br from-emerald-50 via-white to-emerald-100/50 dark:from-[#122019] dark:via-kaizen-surface dark:to-[#0C1411] p-4 space-y-3 shadow-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]">
+                    <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink">
                       Active Program
                     </span>
                     <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-1.5 leading-snug">
@@ -469,7 +1179,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                         );
                       }
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
+                    className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
                     Start Day {enrolledProgress.nextDayNumber}
@@ -477,7 +1187,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSetOpenProgramId(enrolledProgram.id)}
-                    className="inline-flex items-center justify-center gap-1 py-2.5 px-3 rounded-full bg-white dark:bg-[#171E1C] border border-emerald-300 dark:border-white/[0.1] text-emerald-900 dark:text-emerald-300 text-xs font-bold min-h-[42px] transition-colors"
+                    className="inline-flex items-center justify-center gap-1 py-2.5 px-3 rounded-full bg-white dark:bg-kaizen-elevated border border-emerald-300 dark:border-white/[0.1] text-emerald-900 dark:text-emerald-300 text-xs font-bold min-h-[42px] transition-colors"
                   >
                     View 30-Day Grid
                   </button>
@@ -512,19 +1222,40 @@ export const PlansPage: React.FC<PlansPageProps> = ({
               {programs.map((program) => {
                 const isActive = activeProgram?.programId === program.id;
                 const progress = getProgramProgress(program, activeProgram);
+                const allProgramExercises = program.templates.flatMap(
+                  (t) => t.exercises
+                );
+                const progInsights =
+                  allProgramExercises.length > 0
+                    ? analyzePlanInsights(
+                        {
+                          name: program.name,
+                          exercises: allProgramExercises,
+                        },
+                        getExerciseById
+                      )
+                    : null;
+
                 return (
-                  <button
+                  <div
                     key={program.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleSetOpenProgramId(program.id)}
-                    className={`w-full text-left bg-white dark:bg-[#121716] border rounded-2xl p-4 space-y-2.5 shadow-xs transition-colors hover:border-emerald-500/50 ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSetOpenProgramId(program.id);
+                      }
+                    }}
+                    className={`w-full text-left bg-white dark:bg-kaizen-surface border rounded-2xl p-4 space-y-2.5 shadow-xs transition-colors hover:border-emerald-500/50 cursor-pointer ${
                       isActive
                         ? 'border-emerald-500/70 dark:border-emerald-400/40'
                         : 'border-slate-200 dark:border-white/[0.07]'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {isActive && (
                             <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-600 text-white">
@@ -546,13 +1277,57 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                         <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
                           {program.name}
                         </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                          {program.description}
+                        </p>
+                        {progInsights && progInsights.primaryMuscles.length > 0 && (
+                          <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                            {progInsights.primaryMuscles.slice(0, 4).map((m) => (
+                              <span
+                                key={m}
+                                className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25"
+                              >
+                                {TARGET_MUSCLE_LABELS[m]}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                      <ChevronRight className="h-4 w-4 text-slate-400 shrink-0 mt-1" />
-                    </div>
 
-                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
-                      {program.description}
-                    </p>
+                      <div className="flex flex-col items-end gap-2 shrink-0">
+                        <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+                        {progInsights && progInsights.primaryMuscles.length > 0 && (
+                          <button
+                            type="button"
+                            aria-label={`Zoom target muscles for ${program.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setZoomTarget({
+                                title: program.name,
+                                subtitle: `${program.daysPerWeek} days/wk · ${progress.totalWorkoutDays} workouts · 30 Days`,
+                                classification: progInsights.classification,
+                                intensity: progInsights.intensity,
+                                primaryMuscles: progInsights.primaryMuscles,
+                                secondaryMuscles: progInsights.secondaryMuscles,
+                              });
+                            }}
+                            className="group relative shrink-0 rounded-2xl cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                          >
+                            <MuscleDiagram
+                              compact
+                              primaryMuscles={progInsights.primaryMuscles}
+                              secondaryMuscles={progInsights.secondaryMuscles}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="absolute bottom-1 right-1 h-5 w-5 rounded-full bg-white/95 dark:bg-kaizen-surface/95 border border-slate-200 dark:border-white/[0.12] text-emerald-800 dark:text-emerald-300 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform"
+                            >
+                              <ZoomIn className="h-3 w-3" />
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
                     <div className="flex items-center justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300 pt-0.5">
                       <span>
@@ -568,7 +1343,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                         </span>
                       )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -583,11 +1358,25 @@ export const PlansPage: React.FC<PlansPageProps> = ({
           handleSetSubTab('plans');
           showToast(`Saved ${count} generated workout plan${count === 1 ? '' : 's'}!`);
         }}
+        onSavedRoutine={(routineName, planCount) => {
+          handleSetSubTab('routines');
+          showToast(`Compiled ${planCount} plan${planCount === 1 ? '' : 's'} into "${routineName}"!`);
+        }}
         onSavedProgram={(programId) => {
           handleSetSubTab('programs');
           handleSetOpenProgramId(programId);
           showToast('Created & started your 30-Day Program!');
         }}
+      />
+      <MuscleZoomModal
+        isOpen={Boolean(zoomTarget)}
+        onClose={() => setZoomTarget(null)}
+        title={zoomTarget?.title ?? ''}
+        subtitle={zoomTarget?.subtitle}
+        classification={zoomTarget?.classification}
+        intensity={zoomTarget?.intensity}
+        primaryMuscles={zoomTarget?.primaryMuscles ?? []}
+        secondaryMuscles={zoomTarget?.secondaryMuscles ?? []}
       />
     </div>
   );

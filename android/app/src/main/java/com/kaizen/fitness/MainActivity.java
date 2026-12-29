@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(HealthConnectPlugin.class);
         registerPlugin(VoiceCoachPlugin.class);
+        registerPlugin(MediaControlPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

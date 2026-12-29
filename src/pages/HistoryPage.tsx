@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, ChevronDown, ChevronUp, Clock, History, Trash2 } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronUp, Clock, Flame, History, Trash2 } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
 import { SET_STYLE_LABELS } from '../types/workout';
 import { formatDuration } from '../utils/feedback';
@@ -70,7 +70,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             return (
               <div
                 key={log.id}
-                className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-2xl overflow-hidden shadow-xs"
+                className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-2xl overflow-hidden shadow-xs"
               >
                 <button
                   type="button"
@@ -90,6 +90,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                         <Clock className="h-3 w-3" />
                         {formatDuration(log.durationSeconds)}
                       </span>
+                      {log.caloriesBurned !== undefined && log.caloriesBurned > 0 && (
+                        <span className="inline-flex items-center gap-1 text-orange-700 dark:text-orange-300 font-medium">
+                          <Flame className="h-3 w-3" />
+                          ~{log.caloriesBurned} kcal
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

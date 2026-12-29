@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { Settings } from 'lucide-react';
+import { HelpCircle, Settings, Trophy } from 'lucide-react';
+import { AboutHelpModal } from './components/AboutHelpModal';
+import { AchievementsModal } from './components/AchievementsModal';
 import { Layout, type NavTab } from './components/Layout';
 import { ActiveWorkoutPage } from './pages/ActiveWorkoutPage';
 import { BodyPage } from './pages/BodyPage';
@@ -28,12 +30,14 @@ type Screen =
     };
 
 const KaizenApp: React.FC = () => {
-  const { settings, plans } = useFitnessStore();
+  const { settings, plans, unlockedAchievements } = useFitnessStore();
   const [screen, setScreen] = useState<Screen>({ mode: 'tab', tab: 'home' });
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [aboutHelpOpen, setAboutHelpOpen] = useState(false);
   const lastTabRef = useRef<NavTab>('home');
   const [historyExpandedLogId, setHistoryExpandedLogId] = useState<string | null>(null);
   const [bodyTargetDate, setBodyTargetDate] = useState<string | undefined>(undefined);
-  const [plansSubTab, setPlansSubTab] = useState<'plans' | 'programs'>('plans');
+  const [plansSubTab, setPlansSubTab] = useState<'plans' | 'routines' | 'programs'>('routines');
   const [openProgramId, setOpenProgramId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,12 +53,12 @@ const KaizenApp: React.FC = () => {
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#090C0B' : '#ffffff');
+      metaTheme.setAttribute('content', isDark ? '#07140d' : '#f2f8f4');
     }
 
     try {
       StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: isDark ? '#090C0B' : '#ffffff' }).catch(() => {});
+      StatusBar.setBackgroundColor({ color: isDark ? '#07140d' : '#f2f8f4' }).catch(() => {});
     } catch {
       // Running in browser
     }
@@ -108,45 +112,59 @@ const KaizenApp: React.FC = () => {
   }, []);
 
   const activeTab: NavTab | null = screen.mode === 'tab' ? screen.tab : null;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen.mode, activeTab]);
   const hideNav = screen.mode === 'editor' || screen.mode === 'workout';
   const isSettingsActive = screen.mode === 'settings';
 
-  const subtitle =
-    screen.mode === 'workout'
-      ? screen.programContext
-        ? `Day ${screen.programContext.dayNumber} · Active Session`
-        : 'Active Session'
-      : screen.mode === 'editor'
-        ? 'Plan Builder'
-        : screen.mode === 'settings'
-          ? 'Settings'
-          : screen.tab === 'home'
-            ? 'Daily Overview'
-            : screen.tab === 'body'
-              ? 'Body & Nutrition'
-              : 'Daily Improvement';
-
   const headerRight = !hideNav ? (
-    <button
-      type="button"
-      aria-label="Settings"
-      aria-pressed={isSettingsActive}
-      title="Settings"
-      onClick={() =>
-        setScreen((current) =>
-          current.mode === 'settings'
-            ? { mode: 'tab', tab: lastTabRef.current }
-            : { mode: 'settings' }
-        )
-      }
-      className={`h-11 w-11 rounded-full flex items-center justify-center transition-all ${
-        isSettingsActive
-          ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] border border-emerald-800 dark:border-emerald-400 shadow-xs dark:shadow-[0_0_16px_rgba(16,185,129,0.4)]'
-          : 'bg-slate-100/90 dark:bg-[#171E1C] border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-[#1E2724] hover:text-emerald-800 dark:hover:text-emerald-300'
-      }`}
-    >
-      <Settings className="h-5 w-5" />
-    </button>
+    <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        aria-label="About & Help"
+        title="About & Help"
+        onClick={() => setAboutHelpOpen(true)}
+        className="h-11 w-11 rounded-full flex items-center justify-center transition-all bg-slate-100/90 dark:bg-kaizen-elevated border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-[#1E2724] hover:text-emerald-800 dark:hover:text-emerald-300"
+      >
+        <HelpCircle className="h-5 w-5" />
+      </button>
+      <button
+        type="button"
+        aria-label="Achievements"
+        title="Achievements"
+        onClick={() => setAchievementsOpen(true)}
+        className="relative h-11 w-11 rounded-full flex items-center justify-center transition-all bg-slate-100/90 dark:bg-kaizen-elevated border border-slate-200/80 dark:border-white/[0.08] text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/15"
+      >
+        <Trophy className="h-5 w-5" />
+        {unlockedAchievements.length > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-extrabold leading-[18px] text-center shadow-xs">
+            {unlockedAchievements.length}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        aria-label="Settings"
+        aria-pressed={isSettingsActive}
+        title="Settings"
+        onClick={() =>
+          setScreen((current) =>
+            current.mode === 'settings'
+              ? { mode: 'tab', tab: lastTabRef.current }
+              : { mode: 'settings' }
+          )
+        }
+        className={`h-11 w-11 rounded-full flex items-center justify-center transition-all ${
+          isSettingsActive
+            ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border border-emerald-800 dark:border-emerald-400 shadow-xs'
+            : 'bg-slate-100/90 dark:bg-kaizen-elevated border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-[#1E2724] hover:text-emerald-800 dark:hover:text-emerald-300'
+        }`}
+      >
+        <Settings className="h-5 w-5" />
+      </button>
+    </div>
   ) : undefined;
 
   return (
@@ -157,7 +175,6 @@ const KaizenApp: React.FC = () => {
         if (tab !== 'body') setBodyTargetDate(undefined);
         setScreen({ mode: 'tab', tab });
       }}
-      subtitle={subtitle}
       headerRight={headerRight}
       hideNav={hideNav}
     >
@@ -261,6 +278,14 @@ const KaizenApp: React.FC = () => {
           }}
         />
       )}
+      <AchievementsModal
+        isOpen={achievementsOpen}
+        onClose={() => setAchievementsOpen(false)}
+      />
+      <AboutHelpModal
+        isOpen={aboutHelpOpen}
+        onClose={() => setAboutHelpOpen(false)}
+      />
     </Layout>
   );
 };

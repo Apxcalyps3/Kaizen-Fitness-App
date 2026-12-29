@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
 import {
   DAYS_OF_WEEK,
   DIFFICULTIES,
   type Difficulty,
+  type Equipment,
   type NutritionGoal,
 } from '../types/workout';
 import { calculateBmi } from '../utils/nutrition';
@@ -12,24 +14,41 @@ import {
   generateSmartPlans,
   getDefaultScheduledDays,
   shouldSuggestLowImpact,
+  type GeneratorCategory,
   type GeneratorDuration,
-  type GeneratorEquipment,
   type GeneratorOutputMode,
 } from '../utils/planGenerator';
+
+const MULTI_EQUIPMENT_OPTIONS: { id: Equipment; label: string }[] = [
+  { id: 'Bodyweight', label: 'Bodyweight' },
+  { id: 'Dumbbell', label: 'Dumbbells' },
+  { id: 'Barbell', label: 'Barbell' },
+  { id: 'Kettlebell', label: 'Kettlebell' },
+  { id: 'Bench / Box', label: 'Bench / Box' },
+  { id: 'Pull-Up Bar', label: 'Pull-Up Bar' },
+  { id: 'Parallel Bars', label: 'Parallettes' },
+  { id: 'Resistance Band', label: 'Bands' },
+  { id: 'Rings / Straps', label: 'Rings' },
+  { id: 'Cable', label: 'Cable' },
+  { id: 'Machine', label: 'Machine' },
+  { id: 'Grip / Weighted', label: 'Weight Straps' },
+];
+
+const CATEGORY_OPTIONS: { id: GeneratorCategory; label: string }[] = [
+  { id: 'strength', label: 'Strength' },
+  { id: 'hiit_tabata', label: 'HIIT / Tabata' },
+  { id: 'yoga_flexibility', label: 'Yoga / Flex' },
+  { id: 'active_mobility', label: 'Active Mobility' },
+];
 
 interface PlanGeneratorModalProps {
   isOpen: boolean;
   defaultOutputMode?: GeneratorOutputMode;
   onClose: () => void;
   onSavedWeeklySplit: (count: number) => void;
+  onSavedRoutine?: (routineName: string, planCount: number) => void;
   onSavedProgram: (programId: string) => void;
 }
-
-const EQUIPMENT_OPTIONS: { id: GeneratorEquipment; label: string }[] = [
-  { id: 'bodyweight', label: 'Bodyweight' },
-  { id: 'dumbbell', label: 'Dumbbells' },
-  { id: 'full_gym', label: 'Full Gym' },
-];
 
 const GOAL_OPTIONS: { id: NutritionGoal; label: string }[] = [
   { id: 'cut', label: 'Cut' },
@@ -42,14 +61,17 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
   defaultOutputMode = 'weekly_split',
   onClose,
   onSavedWeeklySplit,
+  onSavedRoutine,
   onSavedProgram,
 }) => {
   const {
     exercises,
     bodyProfile,
     weightEntries,
+    settings,
     getExerciseById,
     saveGeneratedPlans,
+    createRoutine,
     saveCustomProgram,
   } = useFitnessStore();
 
@@ -66,13 +88,21 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
   );
   const [durationMinutes, setDurationMinutes] = useState<GeneratorDuration>(45);
   const [goal, setGoal] = useState<NutritionGoal>(bodyProfile.goal);
-  const [equipment, setEquipment] = useState<GeneratorEquipment>('full_gym');
+  const [selectedEquipment, setSelectedEquipment] = useState<Equipment[]>(
+    () =>
+      settings.availableEquipment.length > 0
+        ? [...settings.availableEquipment]
+        : ['Bodyweight', 'Dumbbell']
+  );
+  const [category, setCategory] = useState<GeneratorCategory>('strength');
   const [difficulty, setDifficulty] = useState<Difficulty>('Intermediate');
   const [lowImpact, setLowImpact] = useState<boolean>(() =>
     shouldSuggestLowImpact(latestBmi, 'Intermediate')
   );
   const [seed, setSeed] = useState<number>(1);
   const [customName, setCustomName] = useState<string>('');
+  const [saveAs, setSaveAs] = useState<'plans_only' | 'routine'>('plans_only');
+  const [routineNameInput, setRoutineNameInput] = useState<string>('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -116,7 +146,8 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
           scheduledDays,
           durationMinutes,
           goal,
-          equipment,
+          availableEquipment: selectedEquipment,
+          category,
           difficulty,
           lowImpact,
           outputMode,
@@ -130,7 +161,8 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
       scheduledDays,
       durationMinutes,
       goal,
-      equipment,
+      selectedEquipment,
+      category,
       difficulty,
       lowImpact,
       outputMode,
@@ -152,6 +184,21 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
   const handleSave = () => {
     if (outputMode === 'weekly_split') {
       const created = saveGeneratedPlans(preview.plans);
+      if (saveAs === 'routine') {
+        const finalName = routineNameInput.trim() || preview.splitLabel;
+        createRoutine({
+          name: finalName,
+          description: `${created.length}-day ${goal} split`,
+          planIds: created.map((p) => p.id),
+        });
+        if (onSavedRoutine) {
+          onSavedRoutine(finalName, created.length);
+        } else {
+          onSavedWeeklySplit(created.length);
+        }
+        onClose();
+        return;
+      }
       onSavedWeeklySplit(created.length);
       onClose();
       return;
@@ -161,14 +208,14 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Smart Plan Generator"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4"
     >
-      <div className="w-full max-w-md max-h-[92dvh] bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.08] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <div className="w-full max-w-md max-h-[92dvh] bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.08] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -197,7 +244,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
           {/* Output Mode */}
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1">
+          <div className="grid grid-cols-2 bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1">
             {([
               { id: 'weekly_split', label: 'Weekly Split' },
               { id: 'program_30', label: '30-Day Program' },
@@ -210,7 +257,7 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
                   onClick={() => setOutputMode(id)}
                   className={`py-2 rounded-full text-xs font-bold transition-all ${
                     active
-                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D]'
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -219,6 +266,47 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
               );
             })}
           </div>
+
+          {outputMode === 'weekly_split' && (
+            <div className="space-y-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3">
+              <span className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                Save Generated Split As
+              </span>
+              <div className="grid grid-cols-2 bg-white dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.08] rounded-full p-1 gap-1">
+                {([
+                  { id: 'plans_only', label: 'Plans Only' },
+                  { id: 'routine', label: 'Compile to Routine' },
+                ] as const).map(({ id, label }) => {
+                  const active = saveAs === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSaveAs(id)}
+                      className={`py-1.5 rounded-full text-[11px] font-bold transition-all ${
+                        active
+                          ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              {saveAs === 'routine' && (
+                <input
+                  type="text"
+                  aria-label="Routine name"
+                  value={routineNameInput}
+                  onChange={(e) => setRoutineNameInput(e.target.value)}
+                  placeholder={preview.splitLabel}
+                  className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+                />
+              )}
+            </div>
+          )}
 
           {outputMode === 'program_30' && (
             <div className="space-y-1">
@@ -362,23 +450,63 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
             </div>
           </div>
 
-          {/* Equipment */}
+          {/* Training Category */}
           <div className="space-y-1.5">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Equipment
+              Training Style
             </span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {EQUIPMENT_OPTIONS.map((opt) => {
-                const active = equipment === opt.id;
+            <div className="grid grid-cols-2 gap-1.5">
+              {CATEGORY_OPTIONS.map((opt) => {
+                const active = category === opt.id;
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setEquipment(opt.id)}
-                    className={`py-2 rounded-xl text-xs font-bold border min-h-[38px] transition-colors ${
+                    onClick={() => setCategory(opt.id)}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold border min-h-[36px] transition-colors ${
                       active
-                        ? 'bg-emerald-800 dark:bg-emerald-600 text-white border-emerald-800 dark:border-emerald-500'
+                        ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400'
                         : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Equipment Multi-Select (No Preset Tiers) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Your Available Equipment
+              </span>
+              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                {selectedEquipment.length} selected
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {MULTI_EQUIPMENT_OPTIONS.map((opt) => {
+                const active = selectedEquipment.includes(opt.id);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setSelectedEquipment((curr) => {
+                        if (curr.includes(opt.id)) {
+                          const next = curr.filter((e) => e !== opt.id);
+                          return next.length > 0 ? next : ['Bodyweight'];
+                        }
+                        return [...curr, opt.id];
+                      });
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-colors ${
+                      active
+                        ? 'bg-emerald-800 dark:bg-emerald-500 border-emerald-800 dark:border-emerald-400 text-white dark:text-kaizen-cta-ink'
+                        : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-500/40'
                     }`}
                   >
                     {opt.label}
@@ -510,11 +638,11 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#121716] flex items-center gap-2 shrink-0 pb-safe">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-white/[0.07] bg-white dark:bg-kaizen-surface flex items-center gap-2 shrink-0 pb-safe">
           <button
             type="button"
             onClick={() => setSeed((s) => s + 1)}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full border border-slate-300 dark:border-white/[0.1] bg-slate-50 dark:bg-[#171E1C] hover:bg-slate-100 dark:hover:bg-[#1E2724] text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[44px] shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full border border-slate-300 dark:border-white/[0.1] bg-slate-50 dark:bg-kaizen-elevated hover:bg-slate-100 dark:hover:bg-[#1E2724] text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[44px] shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Shuffle
@@ -522,15 +650,18 @@ export const PlanGeneratorModal: React.FC<PlanGeneratorModalProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
           >
             <Sparkles className="h-3.5 w-3.5" />
             {outputMode === 'weekly_split'
-              ? `Save ${preview.plans.length} Plans`
+              ? saveAs === 'routine'
+                ? `Compile to Routine (${preview.plans.length})`
+                : `Save ${preview.plans.length} Plans`
               : 'Save & Start 30-Day Program'}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

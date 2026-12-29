@@ -37,7 +37,6 @@ export const WeightTrendChart: React.FC<WeightTrendChartProps> = ({
 }) => {
   const uid = useId().replace(/:/g, '');
   const gradId = `wt-area-${uid}`;
-  const glowId = `wt-glow-${uid}`;
 
   // Take up to 14 most recent entries, ordered oldest -> newest
   const sorted = [...entries]
@@ -46,7 +45,7 @@ export const WeightTrendChart: React.FC<WeightTrendChartProps> = ({
 
   if (sorted.length < 2) {
     return (
-      <div className="bg-slate-50 dark:bg-[#0D1210] border border-dashed border-slate-200 dark:border-white/[0.08] rounded-2xl px-4 py-6 text-center">
+      <div className="bg-slate-50 dark:bg-kaizen-inset border border-dashed border-slate-200 dark:border-white/[0.08] rounded-2xl px-4 py-6 text-center">
         <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
           {sorted.length === 0
             ? 'Log your first weigh-in to start tracking your trend.'
@@ -84,10 +83,10 @@ export const WeightTrendChart: React.FC<WeightTrendChartProps> = ({
   const baselineY = padTop + innerH;
   const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${baselineY.toFixed(1)} L ${points[0].x.toFixed(1)} ${baselineY.toFixed(1)} Z`;
 
-  const lineColor = isDark ? '#34d399' : '#065f46';
+  const lineColor = isDark ? '#6ca687' : '#065f46';
   const gridColor = isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0';
   const textColor = isDark ? '#94a3b8' : '#64748b';
-  const dotStroke = isDark ? '#0D1210' : '#ffffff';
+  const dotStroke = 'var(--color-kaizen-inset)';
 
   const shortDate = (dateKey: string) => {
     const [, m, d] = dateKey.split('-');
@@ -95,7 +94,7 @@ export const WeightTrendChart: React.FC<WeightTrendChartProps> = ({
   };
 
   return (
-    <div className="bg-slate-50 dark:bg-[#0D1210] border border-slate-200 dark:border-white/[0.07] rounded-2xl p-2.5">
+    <div className="bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] rounded-2xl p-2.5">
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-auto block"
@@ -106,24 +105,15 @@ export const WeightTrendChart: React.FC<WeightTrendChartProps> = ({
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop
               offset="0%"
-              stopColor={isDark ? '#10b981' : '#065f46'}
-              stopOpacity={isDark ? 0.34 : 0.2}
+              stopColor={isDark ? '#4e9471' : '#065f46'}
+              stopOpacity={isDark ? 0.24 : 0.2}
             />
             <stop
               offset="100%"
-              stopColor={isDark ? '#10b981' : '#065f46'}
+              stopColor={isDark ? '#4e9471' : '#065f46'}
               stopOpacity={0}
             />
           </linearGradient>
-          {isDark && (
-            <filter id={glowId} x="-25%" y="-40%" width="150%" height="180%">
-              <feGaussianBlur stdDeviation="2.8" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          )}
         </defs>
 
         {/* Horizontal guide lines */}
@@ -164,7 +154,6 @@ export const WeightTrendChart: React.FC<WeightTrendChartProps> = ({
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
-          filter={isDark ? `url(#${glowId})` : undefined}
         />
 
         {/* Points */}
@@ -177,7 +166,7 @@ export const WeightTrendChart: React.FC<WeightTrendChartProps> = ({
                   cx={pt.x}
                   cy={pt.y}
                   r={7.5}
-                  fill="rgba(52,211,153,0.22)"
+                  fill="rgba(108,166,135,0.18)"
                 />
               )}
               <circle

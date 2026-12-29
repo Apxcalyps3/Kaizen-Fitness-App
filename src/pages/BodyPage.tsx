@@ -1,19 +1,32 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  BookmarkPlus,
-  Calculator,
   ChevronLeft,
   ChevronRight,
-  Edit3,
+  ClipboardPlus,
+  ExternalLink,
   Flame,
+  Footprints,
+  HeartPulse,
+  Navigation,
   Plus,
   Scale,
   Trash2,
-  Utensils,
+  User,
 } from 'lucide-react';
+import { BmiTrendChart } from '../components/BmiTrendChart';
+import { CalorieBarChart } from '../components/CalorieBarChart';
 import { DailyStepsCard } from '../components/DailyStepsCard';
 import { FoodSearchPicker, type AppliedFoodMacros } from '../components/FoodSearchPicker';
+import { OutdoorTrackerModal } from '../components/OutdoorTrackerModal';
+import { StepCalendar } from '../components/StepCalendar';
 import { WeightTrendChart } from '../components/WeightTrendChart';
+import { getLastNDateKeys } from '../utils/steps';
+import {
+  combineDateAndTimeToIso,
+  formatLoggedTime,
+  getCurrentTimeHHMM,
+} from '../utils/deviceStatus';
+import { buildGoogleMapsRouteUrl, formatPace } from '../utils/routeTracker';
 import { useFitnessStore } from '../store/useFitnessStore';
 import type {
   ActivityLevel,
@@ -23,6 +36,7 @@ import type {
 } from '../types/workout';
 import {
   ACTIVITY_LEVEL_OPTIONS,
+  calculateAgeFromBirthDate,
   calculateBmi,
   calculateNutritionTargets,
   cmToFtIn,
@@ -30,17 +44,14 @@ import {
   formatWeight,
   ftInToCm,
   getBmiCategory,
-  getBmiScalePercent,
   getLocalDateKey,
   kgToLbs,
   lbsToKg,
   shiftDateKey,
+  type BmiCategory,
 } from '../utils/nutrition';
-import { writeNutritionEntry, writeWeightEntry } from '../utils/healthConnect';
 
-type BodySubTab = 'tracker' | 'calculator' | 'meals';
-
-function bmiBadgeClasses(category: ReturnType<typeof getBmiCategory>): string {
+function bmiBadgeClasses(category: BmiCategory): string {
   switch (category) {
     case 'Normal':
       return 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/35 text-emerald-900 dark:text-emerald-300';
@@ -48,10 +59,13 @@ function bmiBadgeClasses(category: ReturnType<typeof getBmiCategory>): string {
       return 'bg-sky-50 dark:bg-sky-500/15 border-sky-300 dark:border-sky-500/35 text-sky-900 dark:text-sky-300';
     case 'Overweight':
       return 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/35 text-amber-900 dark:text-amber-300';
-    case 'Obese':
+    default:
       return 'bg-rose-50 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/35 text-rose-900 dark:text-rose-300';
   }
 }
+import { writeNutritionEntry, writeWeightEntry } from '../utils/healthConnect';
+
+type BodySubTab = 'steps' | 'health' | 'nutrition';
 
 interface BodyPageProps {
   initialDate?: string;
@@ -64,26 +78,31 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
     weightEntries,
     savedMeals,
     calorieLogs,
+    stepEntries,
+    outdoorRoutes,
     updateBodyProfile,
     addWeightEntry,
     deleteWeightEntry,
     addSavedMeal,
-    updateSavedMeal,
+    toggleFavoriteMeal,
     deleteSavedMeal,
     addCalorieLog,
     deleteCalorieLog,
+    setStepsForDate,
+    deleteOutdoorRoute,
   } = useFitnessStore();
 
   const isDark = settings.theme === 'dark';
   const todayKey = useMemo(() => getLocalDateKey(), []);
-  const [subTab, setSubTab] = useState<BodySubTab>('tracker');
+  const [subTab, setSubTab] = useState<BodySubTab>('nutrition');
   const [selectedDate, setSelectedDate] = useState<string>(initialDate ?? todayKey);
+  const [trackerOpen, setTrackerOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialDate) {
       setSelectedDate(initialDate);
-      setSubTab('tracker');
+      setSubTab('nutrition');
     }
   }, [initialDate]);
 
@@ -94,44 +113,22 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
     }, 2600);
   };
 
-  // --- Tracker: Quick-Add Food ---
+  // --- Log Food Form ---
   const [foodName, setFoodName] = useState('');
   const [foodCals, setFoodCals] = useState('');
   const [foodProtein, setFoodProtein] = useState('');
   const [foodCarbs, setFoodCarbs] = useState('');
   const [foodFat, setFoodFat] = useState('');
+  const [foodTime, setFoodTime] = useState<string>(() => getCurrentTimeHHMM());
   const [foodError, setFoodError] = useState<string | null>(null);
 
   // --- Tracker: Weight Check-in ---
   const [showWeightForm, setShowWeightForm] = useState(false);
   const [weightInput, setWeightInput] = useState('');
   const [weightDate, setWeightDate] = useState(todayKey);
+  const [weightTime, setWeightTime] = useState<string>(() => getCurrentTimeHHMM());
   const [weightNote, setWeightNote] = useState('');
-
-  // --- Calculator State ---
-  const latestWeightKg = weightEntries[0]?.weightKg ?? 70;
   const [heightUnit, setHeightUnit] = useState<'cm' | 'ft'>('cm');
-  const [calcHeightCm, setCalcHeightCm] = useState(String(Math.round(bodyProfile.heightCm)));
-  const initialFtIn = cmToFtIn(bodyProfile.heightCm);
-  const [calcFeet, setCalcFeet] = useState(String(initialFtIn.feet));
-  const [calcInches, setCalcInches] = useState(String(initialFtIn.inches));
-  const [calcWeight, setCalcWeight] = useState(() => {
-    const val = settings.weightUnit === 'lbs' ? kgToLbs(latestWeightKg) : latestWeightKg;
-    return String(Math.round(val * 10) / 10);
-  });
-  const [calcAge, setCalcAge] = useState(String(bodyProfile.age));
-  const [calcSex, setCalcSex] = useState<BiologicalSex>(bodyProfile.sex);
-  const [calcActivity, setCalcActivity] = useState<ActivityLevel>(bodyProfile.activityLevel);
-  const [calcGoal, setCalcGoal] = useState<NutritionGoal>(bodyProfile.goal);
-
-  // --- Meals State ---
-  const [editingMealId, setEditingMealId] = useState<string | null>(null);
-  const [mealName, setMealName] = useState('');
-  const [mealCals, setMealCals] = useState('');
-  const [mealProtein, setMealProtein] = useState('');
-  const [mealCarbs, setMealCarbs] = useState('');
-  const [mealFat, setMealFat] = useState('');
-  const [mealError, setMealError] = useState<string | null>(null);
 
   // Derived daily nutrition totals
   const dailyEntries = useMemo(
@@ -161,67 +158,64 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
       : 0;
   const remainingCalories = bodyProfile.dailyCalorieTarget - totals.calories;
 
+  // 14-day calorie history for CalorieBarChart
+  const recentCalorieDays = useMemo(() => {
+    const caloriesByDate = new Map<string, number>();
+    for (const entry of calorieLogs) {
+      caloriesByDate.set(
+        entry.date,
+        (caloriesByDate.get(entry.date) ?? 0) + entry.calories
+      );
+    }
+    return getLastNDateKeys(14, todayKey).map((date) => ({
+      date,
+      calories: Math.round(caloriesByDate.get(date) ?? 0),
+    }));
+  }, [calorieLogs, todayKey]);
+
+  const avgLoggedCalories = useMemo(() => {
+    const logged = recentCalorieDays.filter((d) => d.calories > 0);
+    if (logged.length === 0) return 0;
+    return Math.round(logged.reduce((s, d) => s + d.calories, 0) / logged.length);
+  }, [recentCalorieDays]);
+
   // Derived latest weight & BMI
   const latestWeightEntry = weightEntries[0];
   const prevWeightEntry = weightEntries[1];
+  const latestWeightKg = latestWeightEntry?.weightKg ?? 0;
+  const derivedAge = bodyProfile.birthDate
+    ? calculateAgeFromBirthDate(bodyProfile.birthDate)
+    : null;
+  const effectiveAge = derivedAge ?? bodyProfile.age;
   const currentBmi = latestWeightEntry
     ? calculateBmi(latestWeightEntry.weightKg, bodyProfile.heightCm)
     : 0;
+  const currentBmiCategory = currentBmi > 0 ? getBmiCategory(currentBmi) : null;
+  const liveTargets =
+    latestWeightKg > 0 && bodyProfile.heightCm > 0
+      ? calculateNutritionTargets({
+          weightKg: latestWeightKg,
+          heightCm: bodyProfile.heightCm,
+          age: effectiveAge,
+          sex: bodyProfile.sex,
+          activityLevel: bodyProfile.activityLevel,
+          goal: bodyProfile.goal,
+        })
+      : null;
+  const heightFtIn = cmToFtIn(bodyProfile.heightCm || 170);
   const weightDeltaKg =
     latestWeightEntry && prevWeightEntry
       ? latestWeightEntry.weightKg - prevWeightEntry.weightKg
       : null;
 
-  // Calculator derived metrics
-  const effectiveHeightCm =
-    heightUnit === 'cm'
-      ? Math.max(100, Number(calcHeightCm) || bodyProfile.heightCm)
-      : Math.max(
-          100,
-          ftInToCm(Number(calcFeet) || 0, Number(calcInches) || 0)
-        );
-  const effectiveWeightKg =
-    settings.weightUnit === 'lbs'
-      ? lbsToKg(Math.max(40, Number(calcWeight) || kgToLbs(latestWeightKg)))
-      : Math.max(20, Number(calcWeight) || latestWeightKg);
-  const calcBmi = calculateBmi(effectiveWeightKg, effectiveHeightCm);
-  const calcBmiCategory = getBmiCategory(calcBmi);
-  const calcBmiPercent = getBmiScalePercent(calcBmi);
-  const calcTargets = calculateNutritionTargets({
-    weightKg: effectiveWeightKg,
-    heightCm: effectiveHeightCm,
-    age: Number(calcAge) || bodyProfile.age,
-    sex: calcSex,
-    activityLevel: calcActivity,
-    goal: calcGoal,
-  });
-
-  const handleSwitchHeightUnit = (nextUnit: 'cm' | 'ft') => {
-    if (nextUnit === heightUnit) return;
-    if (nextUnit === 'ft') {
-      const { feet, inches } = cmToFtIn(Number(calcHeightCm) || bodyProfile.heightCm);
-      setCalcFeet(String(feet));
-      setCalcInches(String(inches));
-    } else {
-      const cm = Math.round(ftInToCm(Number(calcFeet) || 5, Number(calcInches) || 8));
-      setCalcHeightCm(String(cm));
-    }
-    setHeightUnit(nextUnit);
-  };
-
-  const handleSaveTargets = () => {
-    updateBodyProfile({
-      age: Math.max(13, Math.min(110, Math.round(Number(calcAge) || 26))),
-      sex: calcSex,
-      heightCm: Math.round(effectiveHeightCm * 10) / 10,
-      activityLevel: calcActivity,
-      goal: calcGoal,
-      dailyCalorieTarget: calcTargets.calories,
-      dailyProteinTarget: calcTargets.protein,
-    });
-    showToast(
-      `Saved target: ${calcTargets.calories} kcal · ${calcTargets.protein}g protein`
-    );
+  const resetFoodForm = () => {
+    setFoodName('');
+    setFoodCals('');
+    setFoodProtein('');
+    setFoodCarbs('');
+    setFoodFat('');
+    setFoodTime(getCurrentTimeHHMM());
+    setFoodError(null);
   };
 
   const applyFoodToTracker = (macros: AppliedFoodMacros) => {
@@ -233,18 +227,13 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
     if (foodError) setFoodError(null);
   };
 
-  const applyFoodToMealForm = (macros: AppliedFoodMacros) => {
-    setMealName(macros.name);
-    setMealCals(String(macros.calories));
-    setMealProtein(String(macros.protein));
-    setMealCarbs(macros.carbs !== undefined ? String(macros.carbs) : '');
-    setMealFat(macros.fat !== undefined ? String(macros.fat) : '');
-    if (mealError) setMealError(null);
-  };
-
   const handleSaveOnlineToMeals = (meal: Omit<SavedMeal, 'id'>) => {
     addSavedMeal(meal);
-    showToast(`Saved "${meal.name}" to Meals`);
+    showToast(
+      meal.isFavorite
+        ? `Pinned "${meal.name}" to top of catalog`
+        : `Saved "${meal.name}" to catalog`
+    );
   };
 
   const handleQuickAddFood = (e: React.FormEvent) => {
@@ -264,6 +253,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
       protein,
       carbs,
       fat,
+      loggedAt: combineDateAndTimeToIso(selectedDate, foodTime),
     });
     if (settings.healthConnectAutoSync && settings.syncNutrition) {
       void writeNutritionEntry({
@@ -275,35 +265,9 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
         fat,
       });
     }
-    setFoodName('');
-    setFoodCals('');
-    setFoodProtein('');
-    setFoodCarbs('');
-    setFoodFat('');
-    setFoodError(null);
-    showToast(`Logged ${foodName.trim()}`);
-  };
-
-  const handleQuickLogMeal = (meal: SavedMeal, dateKey: string = selectedDate) => {
-    addCalorieLog({
-      date: dateKey,
-      name: meal.name,
-      calories: meal.calories,
-      protein: meal.protein,
-      carbs: meal.carbs,
-      fat: meal.fat,
-    });
-    if (settings.healthConnectAutoSync && settings.syncNutrition) {
-      void writeNutritionEntry({
-        name: meal.name,
-        date: dateKey,
-        calories: meal.calories,
-        protein: meal.protein,
-        carbs: meal.carbs,
-        fat: meal.fat,
-      });
-    }
-    showToast(`Logged ${meal.name} (${meal.calories} kcal)`);
+    const loggedLabel = foodName.trim();
+    resetFoodForm();
+    showToast(`Logged ${loggedLabel}`);
   };
 
   const handleSaveWeight = (e: React.FormEvent) => {
@@ -315,54 +279,17 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
     addWeightEntry({
       date: targetDate,
       weightKg,
+      loggedAt: combineDateAndTimeToIso(targetDate, weightTime),
       note: weightNote,
     });
     if (settings.healthConnectAutoSync && settings.syncWeight) {
       void writeWeightEntry({ date: targetDate, weightKg });
     }
     setWeightInput('');
+    setWeightTime(getCurrentTimeHHMM());
     setWeightNote('');
     setShowWeightForm(false);
     showToast('Weight check-in saved.');
-  };
-
-  const handleSaveMealForm = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!mealName.trim() || mealCals === '') {
-      setMealError('Enter a meal name and calories.');
-      return;
-    }
-    const payload = {
-      name: mealName,
-      calories: Number(mealCals) || 0,
-      protein: Number(mealProtein) || 0,
-      carbs: mealCarbs === '' ? undefined : Number(mealCarbs),
-      fat: mealFat === '' ? undefined : Number(mealFat),
-    };
-    if (editingMealId) {
-      updateSavedMeal(editingMealId, payload);
-      showToast(`Updated ${mealName.trim()}`);
-    } else {
-      addSavedMeal(payload);
-      showToast(`Saved ${mealName.trim()}`);
-    }
-    setEditingMealId(null);
-    setMealName('');
-    setMealCals('');
-    setMealProtein('');
-    setMealCarbs('');
-    setMealFat('');
-    setMealError(null);
-  };
-
-  const startEditMeal = (meal: SavedMeal) => {
-    setEditingMealId(meal.id);
-    setMealName(meal.name);
-    setMealCals(String(meal.calories));
-    setMealProtein(String(meal.protein));
-    setMealCarbs(meal.carbs !== undefined ? String(meal.carbs) : '');
-    setMealFat(meal.fat !== undefined ? String(meal.fat) : '');
-    setMealError(null);
   };
 
   const inputClass =
@@ -372,23 +299,23 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-          Body & Nutrition
+          Health & Nutrition
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Offline BMI, TDEE, weight trend & calorie tracking
+          Steps calendar, outdoor GPS routes, food catalog & meals
         </p>
       </div>
 
-      {/* Sub-tab switcher */}
+      {/* 3-Way Sub-tab switcher: Steps | Health | Nutrition */}
       <div
         role="tablist"
-        aria-label="Body and Nutrition sections"
-        className="grid grid-cols-3 bg-slate-200/70 dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1"
+        aria-label="Steps, Health and Nutrition sections"
+        className="grid grid-cols-3 bg-slate-200/70 dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-full p-1 gap-1"
       >
         {([
-          { id: 'tracker', label: 'Tracker', icon: Flame },
-          { id: 'calculator', label: 'Calculator', icon: Calculator },
-          { id: 'meals', label: 'Meals', icon: Utensils },
+          { id: 'steps', label: 'Steps', icon: Footprints },
+          { id: 'health', label: 'Health', icon: HeartPulse },
+          { id: 'nutrition', label: 'Nutrition', icon: Flame },
         ] as const).map(({ id, label, icon: Icon }) => {
           const active = subTab === id;
           return (
@@ -400,7 +327,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
               onClick={() => setSubTab(id)}
               className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-bold transition-all min-h-[38px] ${
                 active
-                  ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] shadow-xs dark:shadow-[0_0_16px_rgba(16,185,129,0.35)]'
+                  ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -420,8 +347,8 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
         </div>
       )}
 
-      {/* ==================== TRACKER SUB-TAB ==================== */}
-      {subTab === 'tracker' && (
+      {/* ==================== NUTRITION SUB-TAB ==================== */}
+      {subTab === 'nutrition' && (
         <div className="space-y-4">
           {/* Date Switcher */}
           <div className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-2 py-1.5 shadow-xs">
@@ -451,130 +378,206 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
             </button>
           </div>
 
-          {/* Daily Summary — Macro Stat Cards */}
-          <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+          {/* Daily Summary — Consumed · Calorie Ring · Remaining (Fitness Tracker App inspired, 100% greenscale) */}
+          <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-4 shadow-xs">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Daily Nutrition
-              </h3>
+              <div className="flex items-center gap-2">
+                <Flame className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Daily Nutrition
+                </h3>
+              </div>
               <span
-                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
                   remainingCalories >= 0
                     ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-400/35 text-emerald-900 dark:text-emerald-300'
                     : 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300'
                 }`}
               >
-                {remainingCalories >= 0
-                  ? `${remainingCalories} kcal left`
-                  : `${Math.abs(remainingCalories)} kcal over`}
+                Target {bodyProfile.dailyCalorieTarget.toLocaleString()} kcal
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {/* Calories Tile */}
-              <div className="rounded-2xl bg-slate-50 dark:bg-[#171E1C] border border-slate-200/80 dark:border-white/[0.06] p-2.5 flex flex-col justify-between gap-2 min-w-0">
-                <span className="h-7 w-7 rounded-xl bg-amber-50 dark:bg-amber-500/15 flex items-center justify-center shrink-0">
-                  <Flame className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums leading-tight truncate">
-                    {totals.calories.toLocaleString()}
-                  </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
-                    / {bodyProfile.dailyCalorieTarget.toLocaleString()} kcal
-                  </div>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              {/* Consumed */}
+              <div className="text-center min-w-0">
+                <div className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums leading-tight truncate">
+                  {totals.calories.toLocaleString()}
                 </div>
-                <div className="h-1 w-full bg-slate-200 dark:bg-white/[0.08] rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      remainingCalories < 0
-                        ? 'bg-rose-600'
-                        : 'bg-amber-600 dark:bg-amber-400'
-                    }`}
-                    style={{ width: `${caloriePct}%` }}
-                  />
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                  Consumed
                 </div>
               </div>
 
-              {/* Protein Tile */}
-              <div className="rounded-2xl bg-slate-50 dark:bg-[#171E1C] border border-slate-200/80 dark:border-white/[0.06] p-2.5 flex flex-col justify-between gap-2 min-w-0">
-                <span className="h-7 w-7 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center shrink-0">
-                  <Scale className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums leading-tight truncate">
-                    {totals.protein}g
-                  </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
-                    / {bodyProfile.dailyProteinTarget}g P
-                  </div>
+              {/* Circular Calorie Progress Ring */}
+              <div className="relative h-24 w-24 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 96 96" className="h-full w-full -rotate-90" aria-hidden="true">
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r="38"
+                    fill="none"
+                    stroke={isDark ? 'rgba(255,255,255,0.08)' : '#e4f4ca'}
+                    strokeWidth="9"
+                  />
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r="38"
+                    fill="none"
+                    stroke={
+                      remainingCalories < 0
+                        ? isDark
+                          ? '#4ca364'
+                          : '#206d36'
+                        : isDark
+                          ? '#7da056'
+                          : '#4d7c0f'
+                    }
+                    strokeWidth="9"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 38}
+                    strokeDashoffset={2 * Math.PI * 38 * (1 - Math.min(1, caloriePct / 100))}
+                    className="transition-all duration-300"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center leading-tight">
+                  <span className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    {Math.round(caloriePct)}%
+                  </span>
+                  <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    kcal
+                  </span>
                 </div>
-                <div className="h-1 w-full bg-slate-200 dark:bg-white/[0.08] rounded-full overflow-hidden">
+              </div>
+
+              {/* Remaining */}
+              <div className="text-center min-w-0">
+                <div
+                  className={`text-xl font-extrabold tabular-nums leading-tight truncate ${
+                    remainingCalories >= 0
+                      ? 'text-emerald-800 dark:text-emerald-400'
+                      : 'text-rose-700 dark:text-rose-300'
+                  }`}
+                >
+                  {Math.abs(remainingCalories).toLocaleString()}
+                </div>
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                  {remainingCalories >= 0 ? 'Remaining' : 'Over target'}
+                </div>
+              </div>
+            </div>
+
+            {/* 3 Macro Progress Bars */}
+            <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-slate-200/80 dark:border-white/[0.06]">
+              {/* Protein */}
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-baseline justify-between gap-1 text-[10px]">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">Protein</span>
+                  <span className="text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                    {totals.protein}/{bodyProfile.dailyProteinTarget}g
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
                   <div
-                    className="h-full bg-emerald-700 dark:bg-emerald-400 rounded-full transition-all duration-300"
+                    className="h-full rounded-full bg-emerald-700 dark:bg-emerald-400 transition-all duration-300"
                     style={{ width: `${proteinPct}%` }}
                   />
                 </div>
               </div>
 
-              {/* Carbs / Fat Tile */}
-              <div className="rounded-2xl bg-slate-50 dark:bg-[#171E1C] border border-slate-200/80 dark:border-white/[0.06] p-2.5 flex flex-col justify-between gap-2 min-w-0">
-                <span className="h-7 w-7 rounded-xl bg-teal-50 dark:bg-teal-500/15 flex items-center justify-center shrink-0">
-                  <Utensils className="h-3.5 w-3.5 text-teal-800 dark:text-teal-300" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums leading-tight truncate">
+              {/* Carbs */}
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-baseline justify-between gap-1 text-[10px]">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">Carbs</span>
+                  <span className="text-slate-500 dark:text-slate-400 tabular-nums truncate">
                     {totals.carbs}g
-                  </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
-                    C · {totals.fat}g F
-                  </div>
+                  </span>
                 </div>
-                <div className="h-1 w-full bg-slate-200 dark:bg-white/[0.08] rounded-full overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
                   <div
-                    className="h-full bg-teal-700 dark:bg-teal-400 rounded-full transition-all duration-300"
-                    style={{ width: totals.carbs > 0 || totals.fat > 0 ? '100%' : '0%' }}
+                    className="h-full rounded-full bg-amber-600 dark:bg-amber-400 transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, (totals.carbs / Math.max(100, Math.round((bodyProfile.dailyCalorieTarget * 0.45) / 4))) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Fat */}
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-baseline justify-between gap-1 text-[10px]">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">Fat</span>
+                  <span className="text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                    {totals.fat}g
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-teal-700 dark:bg-teal-400 transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, (totals.fat / Math.max(40, Math.round((bodyProfile.dailyCalorieTarget * 0.25) / 9))) * 100)}%`,
+                    }}
                   />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Quick-Add Food + Saved Meals Chips */}
+          {/* 14-Day Calorie Intake Graph */}
+          <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-2.5 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Calorie Trend
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {avgLoggedCalories > 0
+                    ? `14-day avg: ${avgLoggedCalories.toLocaleString()} kcal`
+                    : 'Last 14 days · Tap a day to view'}
+                </p>
+              </div>
+              <span className="shrink-0 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 tabular-nums">
+                Target {bodyProfile.dailyCalorieTarget.toLocaleString()} kcal
+              </span>
+            </div>
+
+            <CalorieBarChart
+              days={recentCalorieDays}
+              target={bodyProfile.dailyCalorieTarget}
+              isDark={isDark}
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+            />
+
+            <div className="flex items-center justify-center gap-4 text-[10px] font-medium text-slate-500 dark:text-slate-400 pt-0.5">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-sm bg-emerald-800 dark:bg-emerald-500" />
+                Within target
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-sm bg-amber-700 dark:bg-amber-400" />
+                Over target
+              </span>
+            </div>
+          </div>
+
+          {/* Log Food Form */}
           <form
             onSubmit={handleQuickAddFood}
-            className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs"
+            className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs"
           >
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Quick-Add Food
+              Log Food
             </h3>
 
             <FoodSearchPicker
               savedMeals={savedMeals}
               onApplyMacros={applyFoodToTracker}
               onSaveOnlineMeal={handleSaveOnlineToMeals}
+              onToggleFavoriteMeal={toggleFavoriteMeal}
+              onDeleteMeal={deleteSavedMeal}
             />
-
-            {savedMeals.length > 0 && (
-              <div className="space-y-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  1-Tap Saved Meals
-                </span>
-                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                  {savedMeals.map((meal) => (
-                    <button
-                      key={meal.id}
-                      type="button"
-                      onClick={() => handleQuickLogMeal(meal)}
-                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-[11px] font-semibold text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
-                    >
-                      <Plus className="h-3 w-3" />
-                      {meal.name} · {meal.calories}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
 
             <input
               type="text"
@@ -584,7 +587,7 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                 setFoodName(e.target.value);
                 if (foodError) setFoodError(null);
               }}
-              placeholder="Meal or food name (e.g., Greek Yogurt)"
+              placeholder="Meal or food name (e.g., Chicken Adobo)"
               className={inputClass}
             />
 
@@ -657,9 +660,26 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
               <p className="text-xs text-rose-600 dark:text-rose-400">{foodError}</p>
             )}
 
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="food-time-input"
+                className="text-[11px] font-medium text-slate-600 dark:text-slate-300 shrink-0"
+              >
+                Meal Time
+              </label>
+              <input
+                id="food-time-input"
+                type="time"
+                aria-label="Meal time"
+                value={foodTime}
+                onChange={(e) => setFoodTime(e.target.value)}
+                className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 dark:text-white tabular-nums focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+              />
+            </div>
+
             <button
               type="submit"
-              className="w-full py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[42px] inline-flex items-center justify-center gap-1.5 kaizen-glow-cta transition-all"
+              className="w-full py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[42px] inline-flex items-center justify-center gap-1.5 kaizen-glow-cta transition-all"
             >
               <Plus className="h-4 w-4" />
               Log Food
@@ -690,6 +710,11 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                         {entry.calories} kcal · {entry.protein}g P
                         {entry.carbs !== undefined ? ` · ${entry.carbs}g C` : ''}
                         {entry.fat !== undefined ? ` · ${entry.fat}g F` : ''}
+                        {formatLoggedTime(entry.loggedAt, settings.timeFormat) && (
+                          <span className="ml-1.5 text-slate-400 dark:text-slate-500 tabular-nums">
+                            · {formatLoggedTime(entry.loggedAt, settings.timeFormat)}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <button
@@ -706,12 +731,374 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
             )}
           </div>
 
+          {/* Saved Outdoor Routes & Steps live under Health tab */}
+        </div>
+      )}
+
+      {/* ==================== STEPS SUB-TAB ==================== */}
+      {subTab === 'steps' && (
+        <div className="space-y-4">
           <DailyStepsCard
             selectedDate={selectedDate}
             todayKey={todayKey}
             isDark={isDark}
             onToast={showToast}
           />
+
+          <StepCalendar
+            stepEntries={stepEntries}
+            dailyTarget={bodyProfile.dailyStepTarget}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            onSetStepsForDate={(dateKey, steps) => {
+              setStepsForDate(dateKey, steps, 'manual');
+              showToast(`Updated ${dateKey}: ${steps.toLocaleString()} steps`);
+            }}
+          />
+
+          {/* Live Visual Map Tracker (moved to Steps tab) */}
+          <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Outdoor GPS Tracker
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Live GPS map tracking for runs, walks & hikes + Google Maps links
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTrackerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold shrink-0 min-h-[42px]"
+            >
+              <Navigation className="h-3.5 w-3.5" />
+              Track
+            </button>
+          </div>
+
+          {outdoorRoutes.length > 0 && (
+            <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-2xl p-4 space-y-2.5 shadow-xs">
+              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                Saved Outdoor Routes ({outdoorRoutes.length})
+              </div>
+              <div className="space-y-2">
+                {outdoorRoutes.slice(0, 6).map((route) => {
+                  const mapsUrl = buildGoogleMapsRouteUrl(route.points, route.activityType);
+                  return (
+                    <div
+                      key={route.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {route.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {route.distanceKm.toFixed(2)} km · {formatPace(route.avgPaceMinPerKm)} · {route.caloriesBurned} kcal
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {mapsUrl && (
+                          <a
+                            href={mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${route.name} in Google Maps`}
+                            className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-emerald-700 dark:text-emerald-400"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Delete ${route.name}`}
+                          onClick={() => deleteOutdoorRoute(route.id)}
+                          className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-slate-400 hover:text-rose-500"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== HEALTH SUB-TAB ==================== */}
+      {subTab === 'health' && (
+        <div className="space-y-4">
+          {/* Profile & Biometrics (moved from Settings) */}
+          <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3.5 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center shrink-0">
+                  <User className="h-4.5 w-4.5 text-emerald-800 dark:text-emerald-400" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    Profile & Biometrics
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Powers BMI, calorie targets & historical logs
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 shrink-0">
+                {(['cm', 'ft'] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => setHeightUnit(u)}
+                    className={`px-2 py-1 rounded-md text-[10px] font-bold ${
+                      heightUnit === u
+                        ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {u === 'cm' ? 'cm' : 'ft/in'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Auto-Calculated BMI Banner */}
+            <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Auto-Calculated BMI
+                </div>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    {currentBmi > 0 ? currentBmi.toFixed(1) : '—'}
+                  </span>
+                  {liveTargets && (
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      BMR {liveTargets.bmr} · TDEE {liveTargets.tdee}
+                    </span>
+                  )}
+                </div>
+              </div>
+              {currentBmiCategory ? (
+                <span
+                  className={`text-xs font-bold px-2.5 py-1 rounded-full border shrink-0 ${bmiBadgeClasses(
+                    currentBmiCategory
+                  )}`}
+                >
+                  {currentBmiCategory}
+                </span>
+              ) : (
+                <span className="text-[10px] text-slate-400 text-right max-w-[110px]">
+                  Log weight below to compute BMI
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  htmlFor="health-birthdate"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1"
+                >
+                  Birthdate
+                </label>
+                <input
+                  id="health-birthdate"
+                  type="date"
+                  value={bodyProfile.birthDate ?? ''}
+                  onChange={(e) => {
+                    updateBodyProfile({ birthDate: e.target.value || undefined });
+                  }}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="health-age"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1"
+                >
+                  Age {derivedAge !== null ? '(Auto)' : ''}
+                </label>
+                <input
+                  id="health-age"
+                  type="number"
+                  min={13}
+                  max={110}
+                  disabled={derivedAge !== null}
+                  value={effectiveAge}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    if (!Number.isNaN(v)) {
+                      updateBodyProfile({ age: Math.max(13, Math.min(110, v)) });
+                    }
+                  }}
+                  className={`${inputClass} tabular-nums disabled:opacity-75`}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {heightUnit === 'cm' ? (
+                <div>
+                  <label
+                    htmlFor="health-height-cm"
+                    className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1"
+                  >
+                    Height (cm)
+                  </label>
+                  <input
+                    id="health-height-cm"
+                    type="number"
+                    min={100}
+                    max={250}
+                    value={Math.round(bodyProfile.heightCm)}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (!Number.isNaN(v) && v >= 100 && v <= 250) {
+                        updateBodyProfile({ heightCm: v });
+                      }
+                    }}
+                    className={`${inputClass} tabular-nums`}
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                      Feet
+                    </label>
+                    <input
+                      type="number"
+                      min={3}
+                      max={8}
+                      value={heightFtIn.feet}
+                      onChange={(e) => {
+                        const ft = parseInt(e.target.value, 10);
+                        if (!Number.isNaN(ft)) {
+                          updateBodyProfile({ heightCm: Math.round(ftInToCm(ft, heightFtIn.inches)) });
+                        }
+                      }}
+                      className={`${inputClass} px-2 tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                      Inches
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={11}
+                      value={heightFtIn.inches}
+                      onChange={(e) => {
+                        const inc = parseInt(e.target.value, 10);
+                        if (!Number.isNaN(inc)) {
+                          updateBodyProfile({
+                            heightCm: Math.round(ftInToCm(heightFtIn.feet, Math.max(0, Math.min(11, inc)))),
+                          });
+                        }
+                      }}
+                      className={`${inputClass} px-2 tabular-nums`}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Gender
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(['male', 'female'] as BiologicalSex[]).map((sex) => (
+                    <button
+                      key={sex}
+                      type="button"
+                      onClick={() => updateBodyProfile({ sex, gender: sex })}
+                      className={`py-2 rounded-xl text-xs font-semibold border capitalize ${
+                        bodyProfile.sex === sex
+                          ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400'
+                          : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      {sex}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  htmlFor="health-activity-level"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1"
+                >
+                  Activity Level
+                </label>
+                <select
+                  id="health-activity-level"
+                  value={bodyProfile.activityLevel}
+                  onChange={(e) =>
+                    updateBodyProfile({ activityLevel: e.target.value as ActivityLevel })
+                  }
+                  className={inputClass}
+                >
+                  {ACTIVITY_LEVEL_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="health-fitness-goal"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1"
+                >
+                  Fitness Goal
+                </label>
+                <select
+                  id="health-fitness-goal"
+                  value={bodyProfile.goal}
+                  onChange={(e) =>
+                    updateBodyProfile({
+                      goal: e.target.value as NutritionGoal,
+                      fitnessGoal: e.target.value as NutritionGoal,
+                    })
+                  }
+                  className={inputClass}
+                >
+                  <option value="cut">Cut (-400 kcal)</option>
+                  <option value="maintain">Maintain</option>
+                  <option value="bulk">Bulk (+300 kcal)</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!latestWeightEntry) {
+                  setShowWeightForm(true);
+                  return;
+                }
+                addWeightEntry({
+                  date: todayKey,
+                  weightKg: latestWeightEntry.weightKg,
+                  heightCm: bodyProfile.heightCm,
+                  age: effectiveAge,
+                  note: 'Biometrics snapshot',
+                });
+                showToast('Biometrics snapshot logged.');
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 text-xs font-bold text-emerald-900 dark:text-emerald-300"
+            >
+              <ClipboardPlus className="h-3.5 w-3.5" />
+              Log Today&apos;s Snapshot (Weight · Height · BMI · Age)
+            </button>
+          </div>
 
           {/* Body Weight Card */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
@@ -806,6 +1193,18 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                     />
                   </div>
                 </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Time
+                  </label>
+                  <input
+                    type="time"
+                    aria-label="Check-in time"
+                    value={weightTime}
+                    onChange={(e) => setWeightTime(e.target.value)}
+                    className={`${inputClass} tabular-nums`}
+                  />
+                </div>
                 <input
                   type="text"
                   aria-label="Weight note"
@@ -832,511 +1231,122 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
               </form>
             )}
 
-            <WeightTrendChart
-              entries={weightEntries}
-              unit={settings.weightUnit}
-              isDark={isDark}
-            />
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Weight Trend ({settings.weightUnit})
+                  </span>
+                </div>
+                <WeightTrendChart
+                  entries={weightEntries}
+                  unit={settings.weightUnit}
+                  isDark={isDark}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    BMI Trend
+                  </span>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 tabular-nums">
+                    Normal 18.5–24.9
+                  </span>
+                </div>
+                <BmiTrendChart
+                  entries={weightEntries}
+                  fallbackHeightCm={bodyProfile.heightCm}
+                  isDark={isDark}
+                />
+              </div>
+            </div>
 
             {weightEntries.length > 0 && (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800 pt-1">
-                {weightEntries.slice(0, 5).map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="py-2 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {formatWeight(entry.weightKg, settings.weightUnit)}
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400 ml-2">
-                        {entry.date}
-                      </span>
-                      {entry.note && (
-                        <span className="block text-[11px] text-slate-400 dark:text-slate-500">
-                          {entry.note}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Delete weight entry ${entry.date}`}
-                      onClick={() => deleteWeightEntry(entry.id)}
-                      className="h-7 w-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Historical Biometrics Log ({weightEntries.length})
+                </div>
+                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {weightEntries.map((entry) => {
+                    const entryHeightCm = entry.heightCm ?? bodyProfile.heightCm;
+                    const entryBmi =
+                      entry.bmi ??
+                      (entryHeightCm > 0
+                        ? calculateBmi(entry.weightKg, entryHeightCm)
+                        : 0);
+                    const entryBmiCat = entryBmi > 0 ? getBmiCategory(entryBmi) : null;
+                    const heightDisplay =
+                      entry.heightCm && entry.heightCm > 0
+                        ? heightUnit === 'ft'
+                          ? (() => {
+                              const { feet, inches } = cmToFtIn(entry.heightCm!);
+                              return `${feet}'${inches}"`;
+                            })()
+                          : `${Math.round(entry.heightCm)} cm`
+                        : '—';
+
+                    return (
+                      <li
+                        key={entry.id}
+                        className="py-2.5 flex items-start justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                              {entry.date}
+                            </span>
+                            {formatLoggedTime(entry.loggedAt, settings.timeFormat) && (
+                              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                                {formatLoggedTime(entry.loggedAt, settings.timeFormat)}
+                              </span>
+                            )}
+                            {entryBmiCat && (
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${bmiBadgeClasses(
+                                  entryBmiCat
+                                )}`}
+                              >
+                                BMI {entryBmi.toFixed(1)} · {entryBmiCat}
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                            <span>Wt: <strong>{formatWeight(entry.weightKg, settings.weightUnit)}</strong></span>
+                            <span>Ht: <strong>{heightDisplay}</strong></span>
+                            <span>Age: <strong>{entry.age ?? '—'}</strong></span>
+                          </div>
+                          {entry.note && (
+                            <span className="block text-[11px] text-slate-400 dark:text-slate-500">
+                              {entry.note}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Delete weight entry ${entry.date}`}
+                          onClick={() => deleteWeightEntry(entry.id)}
+                          className="h-7 w-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
           </div>
         </div>
       )}
 
-      {/* ==================== CALCULATOR SUB-TAB ==================== */}
-      {subTab === 'calculator' && (
-        <div className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Body Metrics
-              </h3>
-              <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
-                {(['cm', 'ft'] as const).map((u) => (
-                  <button
-                    key={u}
-                    type="button"
-                    onClick={() => handleSwitchHeightUnit(u)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${
-                      heightUnit === u
-                        ? 'bg-emerald-800 dark:bg-emerald-600 text-white'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {u === 'cm' ? 'cm' : 'ft/in'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              {heightUnit === 'cm' ? (
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    Height (cm)
-                  </label>
-                  <input
-                    type="number"
-                    min={100}
-                    max={250}
-                    value={calcHeightCm}
-                    onChange={(e) => setCalcHeightCm(e.target.value)}
-                    className={inputClass}
-                  />
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-1.5">
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                      Feet
-                    </label>
-                    <input
-                      type="number"
-                      min={3}
-                      max={8}
-                      value={calcFeet}
-                      onChange={(e) => setCalcFeet(e.target.value)}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                      Inches
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={11}
-                      value={calcInches}
-                      onChange={(e) => setCalcInches(e.target.value)}
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Weight ({settings.weightUnit})
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min={20}
-                  value={calcWeight}
-                  onChange={(e) => setCalcWeight(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Age
-                </label>
-                <input
-                  type="number"
-                  min={13}
-                  max={110}
-                  value={calcAge}
-                  onChange={(e) => setCalcAge(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Sex
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(['male', 'female'] as const).map((sex) => (
-                    <button
-                      key={sex}
-                      type="button"
-                      onClick={() => setCalcSex(sex)}
-                      className={`py-2 rounded-xl text-xs font-semibold border capitalize ${
-                        calcSex === sex
-                          ? 'bg-emerald-800 dark:bg-emerald-600 text-white border-emerald-800 dark:border-emerald-600'
-                          : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                      }`}
-                    >
-                      {sex}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="activity-level"
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1"
-              >
-                Activity Level
-              </label>
-              <select
-                id="activity-level"
-                value={calcActivity}
-                onChange={(e) => setCalcActivity(e.target.value as ActivityLevel)}
-                className={inputClass}
-              >
-                {ACTIVITY_LEVEL_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label} — {opt.description}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                Goal
-              </span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {([
-                  { id: 'cut', label: 'Cut (-400)' },
-                  { id: 'maintain', label: 'Maintain' },
-                  { id: 'bulk', label: 'Bulk (+300)' },
-                ] as const).map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => setCalcGoal(g.id)}
-                    className={`py-2 rounded-xl text-xs font-semibold border ${
-                      calcGoal === g.id
-                        ? 'bg-emerald-800 dark:bg-emerald-600 text-white border-emerald-800 dark:border-emerald-600'
-                        : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    {g.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* BMI Card */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Body Mass Index (BMI)
-                </div>
-                <div className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                  {calcBmi.toFixed(1)}
-                </div>
-              </div>
-              <span
-                className={`text-xs font-bold px-2.5 py-1 rounded-full border ${bmiBadgeClasses(
-                  calcBmiCategory
-                )}`}
-              >
-                {calcBmiCategory}
-              </span>
-            </div>
-
-            <div className="relative pt-2 pb-1">
-              <div className="h-2.5 w-full rounded-full overflow-hidden flex">
-                <div className="bg-sky-400 w-[15%]" />
-                <div className="bg-emerald-700 w-[28%]" />
-                <div className="bg-amber-400 w-[22%]" />
-                <div className="bg-rose-500 w-[35%]" />
-              </div>
-              <div
-                aria-hidden="true"
-                className="absolute top-1 h-4.5 w-1.5 rounded-full bg-slate-900 dark:bg-white border border-white dark:border-slate-900 shadow-sm -translate-x-1/2"
-                style={{ left: `${calcBmiPercent}%` }}
-              />
-              <div className="flex justify-between text-[10px] text-slate-400 dark:text-slate-500 mt-1.5">
-                <span>15</span>
-                <span>18.5</span>
-                <span>25</span>
-                <span>30</span>
-                <span>38+</span>
-              </div>
-            </div>
-          </div>
-
-          {/* TDEE & Macros Card */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Daily Calories & Macros
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5">
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">BMR</div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  {calcTargets.bmr} kcal
-                </div>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5">
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">TDEE</div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  {calcTargets.tdee} kcal
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 rounded-xl p-3 text-center">
-              <div className="text-[11px] font-semibold text-emerald-900 dark:text-emerald-300 uppercase tracking-wider">
-                Recommended Daily Target
-              </div>
-              <div className="text-2xl font-extrabold text-emerald-900 dark:text-emerald-200 tabular-nums mt-0.5">
-                {calcTargets.calories} kcal
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5">
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Protein
-                </div>
-                <div className="text-sm font-bold text-emerald-900 dark:text-emerald-300 tabular-nums">
-                  {calcTargets.protein}g
-                </div>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5">
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Carbs
-                </div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  {calcTargets.carbs}g
-                </div>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5">
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Fat
-                </div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  {calcTargets.fat}g
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSaveTargets}
-              className="w-full py-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[46px] inline-flex items-center justify-center gap-1.5 kaizen-glow-cta transition-all"
-            >
-              <BookmarkPlus className="h-4 w-4" />
-              Save as Daily Target
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== MEALS SUB-TAB ==================== */}
-      {subTab === 'meals' && (
-        <div className="space-y-4">
-          <form
-            onSubmit={handleSaveMealForm}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-xs"
-          >
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              {editingMealId ? 'Edit Saved Meal' : 'New Saved Meal'}
-            </h3>
-
-            <FoodSearchPicker
-              savedMeals={savedMeals}
-              onApplyMacros={applyFoodToMealForm}
-              onSaveOnlineMeal={handleSaveOnlineToMeals}
-              placeholder="Search food to auto-fill meal macros..."
-            />
-
-            <input
-              type="text"
-              aria-label="Saved meal name"
-              value={mealName}
-              onChange={(e) => {
-                setMealName(e.target.value);
-                if (mealError) setMealError(null);
-              }}
-              placeholder="e.g., Chicken & Rice"
-              className={inputClass}
-            />
-
-            <div className="grid grid-cols-4 gap-2">
-              <div>
-                <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
-                  kcal *
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  aria-label="Saved meal calories"
-                  value={mealCals}
-                  onChange={(e) => {
-                    setMealCals(e.target.value);
-                    if (mealError) setMealError(null);
-                  }}
-                  placeholder="620"
-                  className={`${inputClass} px-2 text-center`}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
-                  Protein
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.1"
-                  aria-label="Saved meal protein"
-                  value={mealProtein}
-                  onChange={(e) => setMealProtein(e.target.value)}
-                  placeholder="48"
-                  className={`${inputClass} px-2 text-center`}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
-                  Carbs
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.1"
-                  aria-label="Saved meal carbs"
-                  value={mealCarbs}
-                  onChange={(e) => setMealCarbs(e.target.value)}
-                  placeholder="—"
-                  className={`${inputClass} px-2 text-center`}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
-                  Fat
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.1"
-                  aria-label="Saved meal fat"
-                  value={mealFat}
-                  onChange={(e) => setMealFat(e.target.value)}
-                  placeholder="—"
-                  className={`${inputClass} px-2 text-center`}
-                />
-              </div>
-            </div>
-
-            {mealError && (
-              <p className="text-xs text-rose-600 dark:text-rose-400">{mealError}</p>
-            )}
-
-            <div className="flex gap-2">
-              {editingMealId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingMealId(null);
-                    setMealName('');
-                    setMealCals('');
-                    setMealProtein('');
-                    setMealCarbs('');
-                    setMealFat('');
-                    setMealError(null);
-                  }}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium text-slate-700 dark:text-slate-200"
-                >
-                  Cancel
-                </button>
-              )}
-              <button
-                type="submit"
-                className="flex-[1.6] py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
-              >
-                {editingMealId ? 'Update Meal' : 'Save Meal'}
-              </button>
-            </div>
-          </form>
-
-          <div className="space-y-2.5">
-            {savedMeals.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                No saved meals yet. Create your go-to meals above for 1-tap logging.
-              </div>
-            ) : (
-              savedMeals.map((meal) => (
-                <div
-                  key={meal.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-2.5 shadow-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {meal.name}
-                      </h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        {meal.calories} kcal · {meal.protein}g P
-                        {meal.carbs !== undefined ? ` · ${meal.carbs}g C` : ''}
-                        {meal.fat !== undefined ? ` · ${meal.fat}g F` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickLogMeal(meal, todayKey)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[38px]"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Log Today
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Edit ${meal.name}`}
-                      onClick={() => startEditMeal(meal)}
-                      className="h-9.5 w-9.5 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${meal.name}`}
-                      onClick={() => deleteSavedMeal(meal.id)}
-                      className="h-9.5 w-9.5 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 flex items-center justify-center"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
+      <OutdoorTrackerModal
+        isOpen={trackerOpen}
+        onClose={() => setTrackerOpen(false)}
+        onSavedRoute={(name, distanceKm) =>
+          showToast(`Saved ${name} (${distanceKm.toFixed(2)} km)`)
+        }
+      />
     </div>
   );
 };

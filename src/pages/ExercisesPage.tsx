@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CalendarPlus,
@@ -320,7 +321,7 @@ export const ExercisesPage: React.FC = () => {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-sm font-extrabold min-h-[42px] shrink-0 kaizen-glow-cta transition-all"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[42px] shrink-0 kaizen-glow-cta transition-all"
           >
             <Plus className="h-4 w-4" />
             Custom
@@ -345,7 +346,7 @@ export const ExercisesPage: React.FC = () => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search name, movement (squat, row, plank)..."
-          className="w-full bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-full pl-9 pr-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-400 shadow-xs"
+          className="w-full bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-full pl-9 pr-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-400 shadow-xs"
         />
       </div>
 
@@ -366,8 +367,8 @@ export const ExercisesPage: React.FC = () => {
                 onClick={() => setSelectedStyle(style)}
                 className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
                   active
-                    ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] border-emerald-800 dark:border-emerald-400 font-bold'
-                    : 'bg-white dark:bg-[#121716] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.07] hover:border-emerald-700/40'
+                    ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400 font-bold'
+                    : 'bg-white dark:bg-kaizen-surface text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.07] hover:border-emerald-700/40'
                 }`}
               >
                 {style === 'Favorites' && (
@@ -448,7 +449,7 @@ export const ExercisesPage: React.FC = () => {
                   setSelectedDifficulty('All');
                   setSelectedTarget('All');
                 }}
-                className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#171E1C] text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-emerald-700/50 hover:text-emerald-800 dark:hover:text-emerald-300"
+                className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-kaizen-elevated text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-emerald-700/50 hover:text-emerald-800 dark:hover:text-emerald-300"
               >
                 Clear
               </button>
@@ -497,7 +498,7 @@ export const ExercisesPage: React.FC = () => {
                     setOnlineCatalogQuery(search.trim());
                     setOnlineCatalogOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold transition-colors"
                 >
                   <Globe className="h-3.5 w-3.5" />
                   Search Online Catalog
@@ -520,7 +521,7 @@ export const ExercisesPage: React.FC = () => {
                   contentVisibility: 'auto',
                   containIntrinsicSize: 'auto 88px',
                 }}
-                className={`bg-white dark:bg-[#121716] border rounded-2xl overflow-hidden shadow-xs transition-colors ${
+                className={`bg-white dark:bg-kaizen-surface border rounded-2xl overflow-hidden shadow-xs transition-colors ${
                   isExpanded
                     ? 'border-emerald-700/70 dark:border-emerald-400/50'
                     : 'border-slate-200 dark:border-white/[0.07]'
@@ -540,12 +541,12 @@ export const ExercisesPage: React.FC = () => {
                     className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 min-h-[60px]"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      <div className="flex items-start gap-1.5">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
                           {ex.name}
                         </span>
                         {ex.isCustom && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 font-semibold shrink-0">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 font-semibold shrink-0 self-start">
                             Custom
                           </span>
                         )}
@@ -760,7 +761,7 @@ export const ExercisesPage: React.FC = () => {
       </div>
 
       {/* Add to Plan Modal */}
-      {addToPlanExercise && (
+      {addToPlanExercise && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={() => setAddToPlanExercise(null)}
@@ -819,11 +820,12 @@ export const ExercisesPage: React.FC = () => {
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Create / Edit Custom Exercise Modal */}
-      {modalOpen && (
+      {modalOpen && createPortal(
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
           <form
             role="dialog"
@@ -1115,7 +1117,8 @@ export const ExercisesPage: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
       {/* Online Exercise Catalog Modal */}
       <OnlineCatalogModal

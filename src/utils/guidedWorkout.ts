@@ -21,6 +21,7 @@ export interface ActiveExerciseState {
   subLabel?: string;
   setStyle?: SetStyle;
   workSeconds?: number;
+  skipped?: boolean;
 }
 
 export interface ParsedSetTarget {
@@ -119,19 +120,23 @@ export function parseSetTarget(reps: string): ParsedSetTarget {
 
 export function buildGuidedStages(entries: ActiveExerciseState[]): GuidedStage[] {
   const stages: GuidedStage[] = [];
-  const totalExercises = entries.length;
+  const activeCount = entries.filter((e) => !e.skipped && e.sets.length > 0).length;
+  const totalExercises = activeCount;
 
-  // Determine the final work set coordinates so we never append a trailing rest
+  // Determine the final active work set coordinates so we never append a trailing rest
   let lastWorkEntryIdx = -1;
   let lastWorkSetIdx = -1;
   entries.forEach((entry, eIdx) => {
-    if (entry.sets.length > 0) {
+    if (!entry.skipped && entry.sets.length > 0) {
       lastWorkEntryIdx = eIdx;
       lastWorkSetIdx = entry.sets.length - 1;
     }
   });
 
+  let activeExerciseNumber = 0;
   entries.forEach((entry, entryIndex) => {
+    if (entry.skipped || entry.sets.length === 0) return;
+    activeExerciseNumber += 1;
     const totalSetsInExercise = entry.sets.length;
     entry.sets.forEach((set, setIndex) => {
       const target = parseSetTarget(set.reps || entry.targetReps);
@@ -143,7 +148,7 @@ export function buildGuidedStages(entries: ActiveExerciseState[]): GuidedStage[]
         type: 'work',
         entryIndex,
         setIndex,
-        exerciseNumber: entryIndex + 1,
+        exerciseNumber: activeExerciseNumber,
         totalExercises,
         setNumber: set.setNumber,
         totalSetsInExercise,

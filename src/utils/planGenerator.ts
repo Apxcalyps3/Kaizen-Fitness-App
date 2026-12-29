@@ -2,6 +2,7 @@ import { buildThirtyDaySchedule } from '../data/programs';
 import type { CreatePlanInput } from '../store/useFitnessStore';
 import type {
   Difficulty,
+  Equipment,
   Exercise,
   MuscleGroup,
   NutritionGoal,
@@ -11,17 +12,47 @@ import type {
   WorkoutProgram,
 } from '../types/workout';
 import { generateId } from './feedback';
+import {
+  buildWarmupAndCooldown,
+  filterByAvailableEquipment,
+  getExerciseOrderTier,
+  getSubRegionKey,
+  orderExercisesCompoundFirst,
+} from './workoutProgramming';
 
 export type GeneratorEquipment = 'bodyweight' | 'dumbbell' | 'full_gym';
 export type GeneratorDuration = 30 | 45 | 60;
 export type GeneratorOutputMode = 'weekly_split' | 'program_30';
+export type GeneratorCategory =
+  | 'strength'
+  | 'hiit_tabata'
+  | 'yoga_flexibility'
+  | 'active_mobility';
+
+export function deriveEquipmentFromList(
+  availableEquipment?: Equipment[]
+): GeneratorEquipment {
+  if (!Array.isArray(availableEquipment) || availableEquipment.length === 0) {
+    return 'bodyweight';
+  }
+  const set = new Set(availableEquipment);
+  if (set.has('Barbell') || set.has('Cable') || set.has('Machine')) {
+    return 'full_gym';
+  }
+  if (set.has('Dumbbell') || set.has('Kettlebell')) {
+    return 'dumbbell';
+  }
+  return 'bodyweight';
+}
 
 export interface PlanGeneratorConfig {
   daysPerWeek: number;
   scheduledDays: string[];
   durationMinutes: GeneratorDuration;
   goal: NutritionGoal;
-  equipment: GeneratorEquipment;
+  equipment?: GeneratorEquipment;
+  availableEquipment?: Equipment[];
+  category?: GeneratorCategory;
   difficulty: Difficulty;
   lowImpact: boolean;
   outputMode: GeneratorOutputMode;
@@ -109,21 +140,45 @@ const HOME_DUMBBELL_ALLOWED_EQUIPMENT = new Set<string>([
 
 export function filterExercisesForConfig(
   pool: Exercise[],
-  config: Pick<PlanGeneratorConfig, 'equipment' | 'difficulty' | 'lowImpact'>
+  config: Pick<PlanGeneratorConfig, 'equipment' | 'difficulty' | 'lowImpact' | 'availableEquipment' | 'category'>
 ): Exercise[] {
-  return pool.filter((ex) => {
-    if (ex.trainingStyle === 'Mobility') {
+  const isMobilityCategory =
+    config.category === 'yoga_flexibility' || config.category === 'active_mobility';
+
+  let basePool = pool;
+  if (Array.isArray(config.availableEquipment)) {
+    basePool = filterByAvailableEquipment(
+      pool,
+      config.availableEquipment.length > 0 ? config.availableEquipment : ['Bodyweight']
+    );
+  }
+
+  return basePool.filter((ex) => {
+    if (isMobilityCategory) {
+      const isLowIntensityCore =
+        ex.muscleGroup === 'Core' &&
+        ex.trainingStyle !== 'Plyometrics' &&
+        ex.trainingStyle !== 'Cardio' &&
+        !HIGH_IMPACT_EXERCISE_IDS.has(ex.id);
+      if (ex.trainingStyle !== 'Mobility' && !isLowIntensityCore) {
+        return false;
+      }
+    } else if (ex.trainingStyle === 'Mobility') {
       return false;
     }
-    if (config.equipment === 'bodyweight' && ex.equipment !== 'Bodyweight') {
-      return false;
+
+    if (!config.availableEquipment || config.availableEquipment.length === 0) {
+      if (config.equipment === 'bodyweight' && ex.equipment !== 'Bodyweight') {
+        return false;
+      }
+      if (
+        config.equipment === 'dumbbell' &&
+        !HOME_DUMBBELL_ALLOWED_EQUIPMENT.has(ex.equipment)
+      ) {
+        return false;
+      }
     }
-    if (
-      config.equipment === 'dumbbell' &&
-      !HOME_DUMBBELL_ALLOWED_EQUIPMENT.has(ex.equipment)
-    ) {
-      return false;
-    }
+
     if (
       config.lowImpact &&
       (ex.trainingStyle === 'Plyometrics' || HIGH_IMPACT_EXERCISE_IDS.has(ex.id))
@@ -358,13 +413,24 @@ function scoreExercise(
   config: PlanGeneratorConfig,
   usedIdsInDay: Set<string>,
   usedBaseInDay: Set<string>,
+  usedSubRegionsInDay: Set<string>,
   usedIdsInProgram: Set<string>,
   rand: () => number
 ): number {
   let score = rand() * 10;
   if (!usedIdsInDay.has(ex.id)) score += 1000;
-  if (!ex.baseMovement || !usedBaseInDay.has(ex.baseMovement)) score += 200;
+  if (!ex.baseMovement || !usedBaseInDay.has(ex.baseMovement)) score += 220;
+  const subRegion = getSubRegionKey(ex);
+  if (!usedSubRegionsInDay.has(subRegion)) score += 260;
   if (!usedIdsInProgram.has(ex.id)) score += 35;
+
+  // Prefer compound multi-joint lifts earlier in scoring tie-breaks
+  const tier = getExerciseOrderTier(ex);
+  score += tier === 1 ? 45 : tier === 2 ? 25 : 10;
+
+  if (config.category === 'hiit_tabata' && (ex.muscleGroup === 'Cardio' || ex.trainingStyle === 'Plyometrics')) {
+    score += 120;
+  }
 
   if (config.equipment === 'dumbbell' && ex.equipment === 'Dumbbell') score += 28;
   if (
@@ -461,7 +527,9 @@ export function generateSmartPlans(
   );
   const exerciseCount = getExerciseCount(config.durationMinutes);
   const useSupersets = config.durationMinutes === 30;
-  const eqTag = equipmentTagFromConfig(config.equipment);
+  const effectiveEquipment =
+    config.equipment ?? deriveEquipmentFromList(config.availableEquipment);
+  const eqTag = equipmentTagFromConfig(effectiveEquipment);
   const activeWeekdays =
     config.scheduledDays.length > 0
       ? config.scheduledDays
@@ -474,8 +542,13 @@ export function generateSmartPlans(
   days.forEach((blueprint, dayIdx) => {
     const usedIdsInDay = new Set<string>();
     const usedBaseInDay = new Set<string>();
+    const usedSubRegionsInDay = new Set<string>();
     const dayExercises: PlannedExercise[] = [];
+    const selectedExerciseObjs: Exercise[] = [];
     const targetSlots = blueprint.slots.slice(0, exerciseCount);
+    const isHiit = config.category === 'hiit_tabata';
+    const isMobility =
+      config.category === 'yoga_flexibility' || config.category === 'active_mobility';
 
     targetSlots.forEach((muscleOptions, slotIdx) => {
       const rand = mulberry32(
@@ -484,7 +557,8 @@ export function generateSmartPlans(
 
       let candidates = safePool.filter(
         (ex) =>
-          muscleOptions.includes(ex.muscleGroup) && !usedIdsInDay.has(ex.id)
+          (isMobility || isHiit || muscleOptions.includes(ex.muscleGroup)) &&
+          !usedIdsInDay.has(ex.id)
       );
       if (candidates.length === 0) {
         candidates = safePool.filter((ex) => !usedIdsInDay.has(ex.id));
@@ -501,6 +575,7 @@ export function generateSmartPlans(
           config,
           usedIdsInDay,
           usedBaseInDay,
+          usedSubRegionsInDay,
           usedIdsInProgram,
           rand
         );
@@ -513,40 +588,111 @@ export function generateSmartPlans(
       if (!best) return;
       usedIdsInDay.add(best.id);
       usedIdsInProgram.add(best.id);
+      usedSubRegionsInDay.add(getSubRegionKey(best));
       if (best.baseMovement) usedBaseInDay.add(best.baseMovement);
+      selectedExerciseObjs.push(best);
+    });
 
+    const orderedExercises = isMobility || isHiit
+      ? selectedExerciseObjs
+      : orderExercisesCompoundFirst(selectedExerciseObjs);
+
+    orderedExercises.forEach((ex, slotIdx) => {
       const pairIndex = Math.floor(slotIdx / 2);
+      const isTrailingOdd =
+        orderedExercises.length % 2 === 1 &&
+        slotIdx === orderedExercises.length - 1;
       const shouldPair =
-        useSupersets &&
-        (slotIdx < targetSlots.length - 1 || slotIdx % 2 === 1);
-      const prescription = tunePrescription(best, slotIdx, config.goal, shouldPair);
+        (isHiit && orderedExercises.length >= 2) ||
+        (useSupersets && !isTrailingOdd);
+      const prescription = isHiit
+        ? {
+            sets: 3,
+            reps: '30s',
+            restSeconds: 20,
+            setStyle: 'timed' as const,
+            workSeconds: 30,
+          }
+        : isMobility
+          ? {
+              sets: 2,
+              reps: '45s',
+              restSeconds: 15,
+              setStyle: 'timed' as const,
+              workSeconds: 45,
+            }
+          : tunePrescription(ex, slotIdx, config.goal, shouldPair);
+
+      const groupId = shouldPair
+        ? isHiit && orderedExercises.length >= 3
+          ? `gen-grp-${dayIdx + 1}-circuit-${config.seed}`
+          : `gen-grp-${dayIdx + 1}-${pairIndex}-${config.seed}`
+        : undefined;
+      const groupType = shouldPair
+        ? isHiit && orderedExercises.length >= 3
+          ? 'circuit'
+          : 'superset'
+        : undefined;
 
       dayExercises.push({
         id: `gen-d${dayIdx + 1}-s${slotIdx + 1}-${config.seed}`,
-        exerciseId: best.id,
+        exerciseId: ex.id,
         sets: prescription.sets,
         reps: prescription.reps,
         restSeconds: prescription.restSeconds,
         setStyle: prescription.setStyle,
         workSeconds: prescription.workSeconds,
-        groupId: shouldPair ? `gen-grp-${dayIdx + 1}-${pairIndex}-${config.seed}` : undefined,
-        groupType: shouldPair ? 'superset' : undefined,
+        groupId,
+        groupType,
       });
     });
 
+    const orderedDayExercises = dayExercises;
+    const { warmupExercises, cooldownExercises } = buildWarmupAndCooldown(
+      orderedExercises,
+      exercisePool,
+      config.availableEquipment ?? (config.equipment === 'bodyweight' ? ['Bodyweight'] : ['Bodyweight', 'Dumbbell']),
+      `gen-d${dayIdx + 1}-${config.seed}`
+    );
+
+    const catTag =
+      config.category === 'hiit_tabata'
+        ? ' · HIIT'
+        : config.category === 'yoga_flexibility'
+          ? ' · Yoga'
+          : config.category === 'active_mobility'
+            ? ' · Mobility'
+            : '';
+
     const scheduledDay = activeWeekdays[dayIdx];
     plans.push({
-      name: blueprint.title,
-      description: `${splitLabel} · ${config.durationMinutes}m · ${goalLabel(config.goal)} · ${eqTag}${config.lowImpact ? ' · Low-Impact' : ''}`,
+      name: isHiit
+        ? `HIIT Circuit ${dayIdx + 1}`
+        : isMobility
+          ? `Mobility Flow ${dayIdx + 1}`
+          : blueprint.title,
+      description: `${splitLabel} · ${config.durationMinutes}m · ${goalLabel(config.goal)} · ${eqTag}${catTag}${config.lowImpact ? ' · Low-Impact' : ''}`,
       scheduledDays: scheduledDay ? [scheduledDay] : [],
-      exercises: dayExercises,
+      exercises: orderedDayExercises,
+      warmupExercises,
+      cooldownExercises,
     });
 
     templates.push({
       id: `tpl-custom-${dayIdx + 1}`,
-      title: blueprint.title,
-      focus: blueprint.focus,
-      exercises: dayExercises,
+      title: isHiit
+        ? `HIIT Circuit ${dayIdx + 1}`
+        : isMobility
+          ? `Mobility Flow ${dayIdx + 1}`
+          : blueprint.title,
+      focus: isHiit
+        ? 'Conditioning & Intervals'
+        : isMobility
+          ? 'Joint Health & Flexibility'
+          : blueprint.focus,
+      exercises: orderedDayExercises,
+      warmupExercises,
+      cooldownExercises,
     });
   });
 

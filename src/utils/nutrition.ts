@@ -115,6 +115,36 @@ export function calculateBmi(weightKg: number, heightCm: number): number {
   return Math.round((weightKg / (heightM * heightM)) * 10) / 10;
 }
 
+export function calculateAgeFromBirthDate(
+  birthDate: string | undefined,
+  referenceDate: Date = new Date()
+): number | null {
+  if (!birthDate || typeof birthDate !== 'string') return null;
+  const match = birthDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const dob = new Date(year, month - 1, day);
+  if (
+    dob.getFullYear() !== year ||
+    dob.getMonth() !== month - 1 ||
+    dob.getDate() !== day
+  ) {
+    return null;
+  }
+  if (dob.getTime() > referenceDate.getTime()) return null;
+
+  let age = referenceDate.getFullYear() - year;
+  const mDiff = referenceDate.getMonth() - (month - 1);
+  if (mDiff < 0 || (mDiff === 0 && referenceDate.getDate() < day)) {
+    age -= 1;
+  }
+  if (!Number.isFinite(age) || age < 10 || age > 120) return null;
+  return age;
+}
+
 export function getBmiCategory(bmi: number): BmiCategory {
   if (bmi < 18.5) return 'Underweight';
   if (bmi < 25) return 'Normal';

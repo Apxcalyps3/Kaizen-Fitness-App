@@ -8,6 +8,7 @@ import {
   STARTER_PLANS,
 } from '../data/exercises';
 import { CURATED_PROGRAMS } from '../data/programs';
+import { detectNewPRs, evaluateAchievements } from '../data/achievements';
 import type {
   AppSettings,
   BodyProfile,
@@ -15,8 +16,10 @@ import type {
   Difficulty,
   Equipment,
   Exercise,
+  ExercisePR,
   FitnessState,
   MuscleGroup,
+  OutdoorRoute,
   PlannedExercise,
   ProgramEnrollment,
   SavedMeal,
@@ -24,14 +27,18 @@ import type {
   StepSource,
   TargetMuscle,
   TrainingStyle,
+  UnlockedAchievement,
   WeightEntry,
   WorkoutLog,
   WorkoutPlan,
   WorkoutProgram,
+  WorkoutRoutine,
 } from '../types/workout';
 import { generateId } from '../utils/feedback';
+import { calculateAgeFromBirthDate, calculateBmi } from '../utils/nutrition';
 
 export const STORAGE_KEY = 'kaizen_fitness_v1';
+export const AUTO_BACKUP_STORAGE_KEY = 'kaizen_fitness_autobackup_v1';
 
 const STARTER_BY_ID = new Map(STARTER_EXERCISES.map((ex) => [ex.id, ex]));
 
@@ -156,6 +163,14 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
       ? candidate.bodyProfile
       : {}),
   };
+  bodyProfile.gender = bodyProfile.gender ?? bodyProfile.sex;
+  bodyProfile.fitnessGoal = bodyProfile.fitnessGoal ?? bodyProfile.goal;
+  if (bodyProfile.birthDate) {
+    const derivedAge = calculateAgeFromBirthDate(bodyProfile.birthDate);
+    if (derivedAge !== null) {
+      bodyProfile.age = derivedAge;
+    }
+  }
   const stepEntries: StepEntry[] = Array.isArray(candidate.stepEntries)
     ? candidate.stepEntries
         .filter(
@@ -217,10 +232,51 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
       typeof rawSettings.voiceEnabled === 'boolean'
         ? rawSettings.voiceEnabled
         : DEFAULT_SETTINGS.voiceEnabled,
+    voiceGender:
+      rawSettings.voiceGender === 'male' ||
+      rawSettings.voiceGender === 'female' ||
+      rawSettings.voiceGender === 'system'
+        ? rawSettings.voiceGender
+        : DEFAULT_SETTINGS.voiceGender,
+    autoStartRestTimer:
+      typeof rawSettings.autoStartRestTimer === 'boolean'
+        ? rawSettings.autoStartRestTimer
+        : DEFAULT_SETTINGS.autoStartRestTimer,
+    availableEquipment: Array.isArray(rawSettings.availableEquipment)
+      ? rawSettings.availableEquipment.filter((eq): eq is Equipment => typeof eq === 'string')
+      : [...DEFAULT_SETTINGS.availableEquipment],
+    preferredMusicApp:
+      rawSettings.preferredMusicApp === 'spotify' ||
+      rawSettings.preferredMusicApp === 'ytmusic' ||
+      rawSettings.preferredMusicApp === 'applemusic' ||
+      rawSettings.preferredMusicApp === 'none'
+        ? rawSettings.preferredMusicApp
+        : DEFAULT_SETTINGS.preferredMusicApp,
+    workoutPlaylistUrl:
+      typeof rawSettings.workoutPlaylistUrl === 'string'
+        ? rawSettings.workoutPlaylistUrl
+        : DEFAULT_SETTINGS.workoutPlaylistUrl ?? '',
     workoutRemindersEnabled:
       typeof rawSettings.workoutRemindersEnabled === 'boolean'
         ? rawSettings.workoutRemindersEnabled
         : DEFAULT_SETTINGS.workoutRemindersEnabled,
+    timeFormat:
+      rawSettings.timeFormat === '12h' || rawSettings.timeFormat === '24h'
+        ? rawSettings.timeFormat
+        : DEFAULT_SETTINGS.timeFormat,
+    autoBackupEnabled:
+      typeof rawSettings.autoBackupEnabled === 'boolean'
+        ? rawSettings.autoBackupEnabled
+        : DEFAULT_SETTINGS.autoBackupEnabled,
+    autoBackupFrequency:
+      rawSettings.autoBackupFrequency === 'daily' ||
+      rawSettings.autoBackupFrequency === 'weekly'
+        ? rawSettings.autoBackupFrequency
+        : DEFAULT_SETTINGS.autoBackupFrequency,
+    lastAutoBackupAt:
+      typeof rawSettings.lastAutoBackupAt === 'string'
+        ? rawSettings.lastAutoBackupAt
+        : undefined,
     workoutReminderTime:
       typeof rawSettings.workoutReminderTime === 'string' &&
       hhmmRegex.test(rawSettings.workoutReminderTime)
@@ -261,9 +317,56 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
         : DEFAULT_SETTINGS.syncNutrition,
   };
 
+  const plans: WorkoutPlan[] = candidate.plans.map((p) => ({
+    ...p,
+    isActive: typeof p.isActive === 'boolean' ? p.isActive : true,
+  }));
+
+  const outdoorRoutes: OutdoorRoute[] = Array.isArray(candidate.outdoorRoutes)
+    ? candidate.outdoorRoutes.filter(
+        (r): r is OutdoorRoute =>
+          Boolean(r) &&
+          typeof r === 'object' &&
+          typeof r.id === 'string' &&
+          Array.isArray(r.points)
+      )
+    : [];
+
+  const exercisePRs: Record<string, ExercisePR> =
+    candidate.exercisePRs && typeof candidate.exercisePRs === 'object'
+      ? { ...candidate.exercisePRs }
+      : {};
+
+  const unlockedAchievements: UnlockedAchievement[] = Array.isArray(
+    candidate.unlockedAchievements
+  )
+    ? candidate.unlockedAchievements.filter(
+        (u): u is UnlockedAchievement =>
+          Boolean(u) && typeof u.id === 'string' && typeof u.unlockedAt === 'string'
+      )
+    : [];
+
+  const routines: WorkoutRoutine[] = Array.isArray(candidate.routines)
+    ? candidate.routines
+        .filter(
+          (r): r is WorkoutRoutine =>
+            Boolean(r) &&
+            typeof r === 'object' &&
+            typeof r.id === 'string' &&
+            typeof r.name === 'string' &&
+            Array.isArray(r.planIds)
+        )
+        .map((r) => ({
+          ...r,
+          isActive: typeof r.isActive === 'boolean' ? r.isActive : true,
+          planIds: r.planIds.filter((pid): pid is string => typeof pid === 'string'),
+        }))
+    : [];
+
   return {
     exercises: hydrateExercises(candidate.exercises),
-    plans: candidate.plans,
+    plans,
+    routines,
     logs: candidate.logs,
     settings,
     bodyProfile,
@@ -271,6 +374,9 @@ function hydrateState(candidate: Partial<FitnessState> & Pick<FitnessState, 'exe
     savedMeals,
     calorieLogs,
     stepEntries,
+    outdoorRoutes,
+    exercisePRs,
+    unlockedAchievements,
     favoriteExerciseIds,
     activeProgram,
     customPrograms,
@@ -287,16 +393,21 @@ function createInitialState(): FitnessState {
     })),
     plans: STARTER_PLANS.map((plan) => ({
       ...plan,
+      isActive: typeof plan.isActive === 'boolean' ? plan.isActive : true,
       scheduledDays: [...plan.scheduledDays],
       exercises: plan.exercises.map((pe) => ({ ...pe })),
     })),
+    routines: [],
     logs: [],
-    settings: { ...DEFAULT_SETTINGS },
+    settings: { ...DEFAULT_SETTINGS, availableEquipment: [...DEFAULT_SETTINGS.availableEquipment] },
     bodyProfile: { ...DEFAULT_BODY_PROFILE },
     weightEntries: [],
     savedMeals: STARTER_MEALS.map((m) => ({ ...m })),
     calorieLogs: [],
     stepEntries: [],
+    outdoorRoutes: [],
+    exercisePRs: {},
+    unlockedAchievements: [],
     favoriteExerciseIds: [],
     activeProgram: null,
     customPrograms: [],
@@ -338,8 +449,11 @@ function loadState(): FitnessState {
 export interface CreatePlanInput {
   name: string;
   description?: string;
+  isActive?: boolean;
   scheduledDays: string[];
   exercises: PlannedExercise[];
+  warmupExercises?: PlannedExercise[];
+  cooldownExercises?: PlannedExercise[];
 }
 
 export interface AddCustomExerciseInput {
@@ -360,6 +474,7 @@ export interface AddCustomExerciseInput {
 export interface FitnessContextValue {
   exercises: Exercise[];
   plans: WorkoutPlan[];
+  routines: WorkoutRoutine[];
   logs: WorkoutLog[];
   settings: AppSettings;
   bodyProfile: BodyProfile;
@@ -367,6 +482,9 @@ export interface FitnessContextValue {
   savedMeals: SavedMeal[];
   calorieLogs: CalorieLogEntry[];
   stepEntries: StepEntry[];
+  outdoorRoutes: OutdoorRoute[];
+  exercisePRs: Record<string, ExercisePR>;
+  unlockedAchievements: UnlockedAchievement[];
   favoriteExerciseIds: string[];
   programs: WorkoutProgram[];
   customPrograms: WorkoutProgram[];
@@ -376,9 +494,17 @@ export interface FitnessContextValue {
   createPlan: (input: CreatePlanInput) => WorkoutPlan;
   saveGeneratedPlans: (inputs: CreatePlanInput[]) => WorkoutPlan[];
   updatePlan: (id: string, input: CreatePlanInput) => void;
+  renamePlan: (id: string, newName: string) => void;
+  togglePlanActive: (id: string) => void;
   deletePlan: (id: string) => void;
   duplicatePlan: (id: string) => WorkoutPlan | undefined;
+  createRoutine: (input: { name: string; description?: string; planIds: string[] }) => WorkoutRoutine;
+  updateRoutine: (id: string, input: { name: string; description?: string; planIds: string[] }) => void;
+  deleteRoutine: (id: string) => void;
+  toggleRoutineActive: (id: string) => void;
   addExerciseToPlan: (planId: string, exerciseId: string) => void;
+  addOutdoorRoute: (route: Omit<OutdoorRoute, 'id'>) => OutdoorRoute;
+  deleteOutdoorRoute: (id: string) => void;
   startProgram: (programId: string) => void;
   completeProgramDay: (dayNumber: number, logId?: string) => void;
   leaveProgram: () => void;
@@ -392,12 +518,22 @@ export interface FitnessContextValue {
   deleteWorkoutLog: (id: string) => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   updateBodyProfile: (partial: Partial<BodyProfile>) => void;
-  addWeightEntry: (input: { date: string; weightKg: number; note?: string }) => WeightEntry;
+  addWeightEntry: (input: {
+    date: string;
+    weightKg: number;
+    heightCm?: number;
+    age?: number;
+    loggedAt?: string;
+    note?: string;
+  }) => WeightEntry;
   deleteWeightEntry: (id: string) => void;
   addSavedMeal: (input: Omit<SavedMeal, 'id'>) => SavedMeal;
   updateSavedMeal: (id: string, input: Omit<SavedMeal, 'id'>) => void;
+  toggleFavoriteMeal: (id: string) => void;
   deleteSavedMeal: (id: string) => void;
-  addCalorieLog: (input: Omit<CalorieLogEntry, 'id' | 'loggedAt'>) => CalorieLogEntry;
+  addCalorieLog: (
+    input: Omit<CalorieLogEntry, 'id' | 'loggedAt'> & { loggedAt?: string }
+  ) => CalorieLogEntry;
   deleteCalorieLog: (id: string) => void;
   setStepsForDate: (date: string, steps: number, source?: StepSource) => void;
   incrementStepsForDate: (date: string, delta: number) => void;
@@ -416,12 +552,22 @@ export interface FitnessContextValue {
   exportData: () => string;
   importData: (jsonString: string) => { ok: boolean; error?: string };
   resetData: () => void;
+  hasAutoBackupSnapshot: boolean;
+  runAutoBackupNow: () => { ok: boolean; savedAt: string };
+  restoreAutoBackup: () => { ok: boolean; error?: string };
 }
 
 const FitnessContext = createContext<FitnessContextValue | null>(null);
 
 export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<FitnessState>(() => loadState());
+  const [hasAutoBackupSnapshot, setHasAutoBackupSnapshot] = useState<boolean>(() => {
+    try {
+      return Boolean(window.localStorage.getItem(AUTO_BACKUP_STORAGE_KEY));
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     try {
@@ -430,6 +576,58 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Ignore quota errors gracefully.
     }
   }, [state]);
+
+  // Automatic local JSON snapshot scheduler (daily or weekly)
+  useEffect(() => {
+    if (!state.settings.autoBackupEnabled) return;
+    const intervalMs =
+      state.settings.autoBackupFrequency === 'weekly'
+        ? 7 * 24 * 60 * 60 * 1000
+        : 24 * 60 * 60 * 1000;
+    const lastMs = state.settings.lastAutoBackupAt
+      ? Date.parse(state.settings.lastAutoBackupAt)
+      : NaN;
+
+    let existingRaw: string | null = null;
+    try {
+      existingRaw = window.localStorage.getItem(AUTO_BACKUP_STORAGE_KEY);
+    } catch {
+      return;
+    }
+
+    // Never auto-overwrite an existing snapshot after a reset (when lastAutoBackupAt is cleared)
+    if (!Number.isFinite(lastMs) && existingRaw) return;
+
+    const due = !Number.isFinite(lastMs) || Date.now() - lastMs >= intervalMs;
+    if (!due) return;
+
+    const savedAt = new Date().toISOString();
+    try {
+      const snapshot: FitnessState = {
+        ...state,
+        settings: {
+          ...state.settings,
+          lastAutoBackupAt: savedAt,
+        },
+      };
+      window.localStorage.setItem(AUTO_BACKUP_STORAGE_KEY, JSON.stringify(snapshot));
+      setHasAutoBackupSnapshot(true);
+      setState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          lastAutoBackupAt: savedAt,
+        },
+      }));
+    } catch {
+      // Ignore storage quota errors gracefully.
+    }
+  }, [
+    state,
+    state.settings.autoBackupEnabled,
+    state.settings.autoBackupFrequency,
+    state.settings.lastAutoBackupAt,
+  ]);
 
   const getExerciseById = useCallback(
     (id: string) => state.exercises.find((e) => e.id === id),
@@ -442,7 +640,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       id: generateId('plan'),
       name: input.name.trim(),
       description: input.description?.trim() || undefined,
+      isActive: typeof input.isActive === 'boolean' ? input.isActive : true,
       scheduledDays: [...input.scheduledDays],
+      warmupExercises: input.warmupExercises ? input.warmupExercises.map((pe) => ({ ...pe })) : undefined,
+      cooldownExercises: input.cooldownExercises ? input.cooldownExercises.map((pe) => ({ ...pe })) : undefined,
       exercises: input.exercises.map((pe) => ({
         ...pe,
         id: pe.id || generateId('pe'),
@@ -475,7 +676,17 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
               ...plan,
               name: input.name.trim(),
               description: input.description?.trim() || undefined,
+              isActive:
+                typeof input.isActive === 'boolean'
+                  ? input.isActive
+                  : plan.isActive !== false,
               scheduledDays: [...input.scheduledDays],
+              warmupExercises: input.warmupExercises
+                ? input.warmupExercises.map((pe) => ({ ...pe }))
+                : plan.warmupExercises,
+              cooldownExercises: input.cooldownExercises
+                ? input.cooldownExercises.map((pe) => ({ ...pe }))
+                : plan.cooldownExercises,
               exercises: input.exercises.map((pe) => ({
                 ...pe,
                 id: pe.id || generateId('pe'),
@@ -498,11 +709,110 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }));
   }, []);
 
+  const renamePlan = useCallback((id: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      plans: prev.plans.map((plan) =>
+        plan.id === id ? { ...plan, name: trimmed, updatedAt: now } : plan
+      ),
+    }));
+  }, []);
+
+  const togglePlanActive = useCallback((id: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      plans: prev.plans.map((plan) =>
+        plan.id === id
+          ? { ...plan, isActive: plan.isActive === false ? true : false, updatedAt: now }
+          : plan
+      ),
+    }));
+  }, []);
+
   const deletePlan = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
       plans: prev.plans.filter((plan) => plan.id !== id),
+      routines: prev.routines.map((r) =>
+        r.planIds.includes(id)
+          ? { ...r, planIds: r.planIds.filter((pid) => pid !== id) }
+          : r
+      ),
     }));
+  }, []);
+
+  const createRoutine = useCallback(
+    (input: { name: string; description?: string; planIds: string[] }): WorkoutRoutine => {
+      const now = new Date().toISOString();
+      const routine: WorkoutRoutine = {
+        id: generateId('routine'),
+        name: input.name.trim(),
+        description: input.description?.trim() || undefined,
+        planIds: Array.from(new Set(input.planIds)),
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setState((prev) => ({
+        ...prev,
+        routines: [routine, ...prev.routines],
+      }));
+      return routine;
+    },
+    []
+  );
+
+  const updateRoutine = useCallback(
+    (id: string, input: { name: string; description?: string; planIds: string[] }) => {
+      const trimmed = input.name.trim();
+      if (!trimmed) return;
+      const now = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        routines: prev.routines.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                name: trimmed,
+                description: input.description?.trim() || undefined,
+                planIds: Array.from(new Set(input.planIds)),
+                updatedAt: now,
+              }
+            : r
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteRoutine = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      routines: prev.routines.filter((r) => r.id !== id),
+    }));
+  }, []);
+
+  const toggleRoutineActive = useCallback((id: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const target = prev.routines.find((r) => r.id === id);
+      if (!target) return prev;
+      const nextActive = target.isActive === false ? true : false;
+      const groupedIds = new Set(target.planIds);
+      return {
+        ...prev,
+        routines: prev.routines.map((r) =>
+          r.id === id ? { ...r, isActive: nextActive, updatedAt: now } : r
+        ),
+        plans: prev.plans.map((p) =>
+          groupedIds.has(p.id) ? { ...p, isActive: nextActive, updatedAt: now } : p
+        ),
+      };
+    });
   }, []);
 
   const duplicatePlan = useCallback(
@@ -516,6 +826,12 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         id: generateId('plan'),
         name: `${source.name} (Copy)`,
         scheduledDays: [...source.scheduledDays],
+        warmupExercises: source.warmupExercises
+          ? source.warmupExercises.map((pe) => ({ ...pe, id: generateId('pe') }))
+          : undefined,
+        cooldownExercises: source.cooldownExercises
+          ? source.cooldownExercises.map((pe) => ({ ...pe, id: generateId('pe') }))
+          : undefined,
         exercises: source.exercises.map((pe) => {
           let nextGroupId = pe.groupId;
           if (pe.groupId) {
@@ -681,11 +997,63 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...log,
       id: generateId('log'),
     };
+    setState((prev) => {
+      const nextLogs = [saved, ...prev.logs];
+      const { updatedPRs } = detectNewPRs(saved, prev.exercisePRs);
+      const { unlocked } = evaluateAchievements(
+        {
+          logs: nextLogs,
+          stepEntries: prev.stepEntries,
+          outdoorRoutes: prev.outdoorRoutes,
+          calorieLogs: prev.calorieLogs,
+          exercisePRs: updatedPRs,
+        },
+        prev.unlockedAchievements
+      );
+      return {
+        ...prev,
+        logs: nextLogs,
+        exercisePRs: updatedPRs,
+        unlockedAchievements: unlocked,
+      };
+    });
+    return saved;
+  }, []);
+
+  const addOutdoorRoute = useCallback(
+    (route: Omit<OutdoorRoute, 'id'>): OutdoorRoute => {
+      const saved: OutdoorRoute = {
+        ...route,
+        id: generateId('route'),
+      };
+      setState((prev) => {
+        const nextRoutes = [saved, ...prev.outdoorRoutes];
+        const { unlocked } = evaluateAchievements(
+          {
+            logs: prev.logs,
+            stepEntries: prev.stepEntries,
+            outdoorRoutes: nextRoutes,
+            calorieLogs: prev.calorieLogs,
+            exercisePRs: prev.exercisePRs,
+          },
+          prev.unlockedAchievements
+        );
+        return {
+          ...prev,
+          outdoorRoutes: nextRoutes,
+          unlockedAchievements: unlocked,
+        };
+      });
+      return saved;
+    },
+    []
+  );
+
+  const deleteOutdoorRoute = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
-      logs: [saved, ...prev.logs],
+      outdoorRoutes: prev.outdoorRoutes.filter((r) => r.id !== id),
     }));
-    return saved;
   }, []);
 
   const deleteWorkoutLog = useCallback((id: string) => {
@@ -706,21 +1074,67 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const updateBodyProfile = useCallback((partial: Partial<BodyProfile>) => {
-    setState((prev) => ({
-      ...prev,
-      bodyProfile: {
-        ...prev.bodyProfile,
-        ...partial,
-      },
-    }));
+    setState((prev) => {
+      const nextSex = partial.sex ?? partial.gender ?? prev.bodyProfile.sex;
+      const nextGoal = partial.goal ?? partial.fitnessGoal ?? prev.bodyProfile.goal;
+      const nextBirthDate =
+        partial.birthDate !== undefined ? partial.birthDate : prev.bodyProfile.birthDate;
+      const derivedAge = nextBirthDate
+        ? calculateAgeFromBirthDate(nextBirthDate)
+        : null;
+      const nextAge = derivedAge !== null ? derivedAge : partial.age ?? prev.bodyProfile.age;
+      return {
+        ...prev,
+        bodyProfile: {
+          ...prev.bodyProfile,
+          ...partial,
+          birthDate: nextBirthDate || undefined,
+          age: nextAge,
+          sex: nextSex,
+          gender: nextSex,
+          goal: nextGoal,
+          fitnessGoal: nextGoal,
+        },
+      };
+    });
   }, []);
 
   const addWeightEntry = useCallback(
-    (input: { date: string; weightKg: number; note?: string }): WeightEntry => {
+    (input: {
+      date: string;
+      weightKg: number;
+      heightCm?: number;
+      age?: number;
+      loggedAt?: string;
+      note?: string;
+    }): WeightEntry => {
+      const safeWeightKg = Math.round(Math.max(20, input.weightKg) * 100) / 100;
+      const snapshotHeight =
+        typeof input.heightCm === 'number' && input.heightCm > 0
+          ? Math.round(input.heightCm * 10) / 10
+          : state.bodyProfile.heightCm > 0
+            ? Math.round(state.bodyProfile.heightCm * 10) / 10
+            : undefined;
+      const derivedProfileAge = state.bodyProfile.birthDate
+        ? calculateAgeFromBirthDate(state.bodyProfile.birthDate)
+        : null;
+      const snapshotAge =
+        typeof input.age === 'number' && input.age > 0
+          ? Math.round(input.age)
+          : derivedProfileAge ?? state.bodyProfile.age;
+      const snapshotBmi =
+        snapshotHeight && snapshotHeight > 0
+          ? calculateBmi(safeWeightKg, snapshotHeight)
+          : undefined;
+
       const entry: WeightEntry = {
         id: generateId('wt'),
         date: input.date,
-        weightKg: Math.round(Math.max(20, input.weightKg) * 100) / 100,
+        weightKg: safeWeightKg,
+        heightCm: snapshotHeight,
+        bmi: snapshotBmi,
+        age: snapshotAge,
+        loggedAt: input.loggedAt ?? new Date().toISOString(),
         note: input.note?.trim() || undefined,
       };
       setState((prev) => {
@@ -730,7 +1144,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       return entry;
     },
-    []
+    [state.bodyProfile.heightCm, state.bodyProfile.birthDate, state.bodyProfile.age]
   );
 
   const deleteWeightEntry = useCallback((id: string) => {
@@ -754,6 +1168,8 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         input.fat !== undefined
           ? Math.max(0, Math.round(input.fat * 10) / 10)
           : undefined,
+      servingSize: input.servingSize?.trim() || undefined,
+      isFavorite: input.isFavorite ? true : undefined,
     };
     setState((prev) => ({
       ...prev,
@@ -780,8 +1196,20 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 input.fat !== undefined
                   ? Math.max(0, Math.round(input.fat * 10) / 10)
                   : undefined,
+              servingSize: input.servingSize?.trim() || undefined,
+              isFavorite:
+                input.isFavorite !== undefined ? Boolean(input.isFavorite) : m.isFavorite,
             }
           : m
+      ),
+    }));
+  }, []);
+
+  const toggleFavoriteMeal = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      savedMeals: prev.savedMeals.map((m) =>
+        m.id === id ? { ...m, isFavorite: !m.isFavorite } : m
       ),
     }));
   }, []);
@@ -794,7 +1222,9 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const addCalorieLog = useCallback(
-    (input: Omit<CalorieLogEntry, 'id' | 'loggedAt'>): CalorieLogEntry => {
+    (
+      input: Omit<CalorieLogEntry, 'id' | 'loggedAt'> & { loggedAt?: string }
+    ): CalorieLogEntry => {
       const entry: CalorieLogEntry = {
         id: generateId('cal'),
         date: input.date,
@@ -809,12 +1239,22 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
           input.fat !== undefined
             ? Math.max(0, Math.round(input.fat * 10) / 10)
             : undefined,
-        loggedAt: new Date().toISOString(),
+        loggedAt: input.loggedAt ?? new Date().toISOString(),
       };
-      setState((prev) => ({
-        ...prev,
-        calorieLogs: [entry, ...prev.calorieLogs],
-      }));
+      setState((prev) => {
+        const nextCalorieLogs = [entry, ...prev.calorieLogs];
+        const { unlocked } = evaluateAchievements(
+          {
+            logs: prev.logs,
+            stepEntries: prev.stepEntries,
+            outdoorRoutes: prev.outdoorRoutes,
+            calorieLogs: nextCalorieLogs,
+            exercisePRs: prev.exercisePRs,
+          },
+          prev.unlockedAchievements
+        );
+        return { ...prev, calorieLogs: nextCalorieLogs, unlockedAchievements: unlocked };
+      });
       return entry;
     },
     []
@@ -839,7 +1279,17 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setState((prev) => {
         const filtered = prev.stepEntries.filter((e) => e.date !== date);
         const next = [entry, ...filtered].sort((a, b) => b.date.localeCompare(a.date));
-        return { ...prev, stepEntries: next };
+        const { unlocked } = evaluateAchievements(
+          {
+            logs: prev.logs,
+            stepEntries: next,
+            outdoorRoutes: prev.outdoorRoutes,
+            calorieLogs: prev.calorieLogs,
+            exercisePRs: prev.exercisePRs,
+          },
+          prev.unlockedAchievements
+        );
+        return { ...prev, stepEntries: next, unlockedAchievements: unlocked };
       });
     },
     []
@@ -860,7 +1310,17 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
       const filtered = prev.stepEntries.filter((e) => e.date !== date);
       const next = [entry, ...filtered].sort((a, b) => b.date.localeCompare(a.date));
-      return { ...prev, stepEntries: next };
+      const { unlocked } = evaluateAchievements(
+        {
+          logs: prev.logs,
+          stepEntries: next,
+          outdoorRoutes: prev.outdoorRoutes,
+          calorieLogs: prev.calorieLogs,
+          exercisePRs: prev.exercisePRs,
+        },
+        prev.unlockedAchievements
+      );
+      return { ...prev, stepEntries: next, unlockedAchievements: unlocked };
     });
   }, []);
 
@@ -904,7 +1364,17 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const next = Array.from(byDate.values()).sort((a, b) =>
           b.date.localeCompare(a.date)
         );
-        return { ...prev, stepEntries: next };
+        const { unlocked } = evaluateAchievements(
+          {
+            logs: prev.logs,
+            stepEntries: next,
+            outdoorRoutes: prev.outdoorRoutes,
+            calorieLogs: prev.calorieLogs,
+            exercisePRs: prev.exercisePRs,
+          },
+          prev.unlockedAchievements
+        );
+        return { ...prev, stepEntries: next, unlockedAchievements: unlocked };
       });
     },
     []
@@ -1063,7 +1533,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       id: generateId('plan'),
       name: input.name.trim(),
       description: input.description?.trim() || undefined,
+      isActive: typeof input.isActive === 'boolean' ? input.isActive : true,
       scheduledDays: [...input.scheduledDays],
+      warmupExercises: input.warmupExercises ? input.warmupExercises.map((pe) => ({ ...pe })) : undefined,
+      cooldownExercises: input.cooldownExercises ? input.cooldownExercises.map((pe) => ({ ...pe })) : undefined,
       exercises: input.exercises.map((pe) => ({
         ...pe,
         id: pe.id || generateId('pe'),
@@ -1200,10 +1673,48 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setState(createInitialState());
   }, []);
 
+  const runAutoBackupNow = useCallback((): { ok: boolean; savedAt: string } => {
+    const savedAt = new Date().toISOString();
+    try {
+      const snapshot: FitnessState = {
+        ...state,
+        settings: {
+          ...state.settings,
+          lastAutoBackupAt: savedAt,
+        },
+      };
+      window.localStorage.setItem(AUTO_BACKUP_STORAGE_KEY, JSON.stringify(snapshot));
+      setHasAutoBackupSnapshot(true);
+      setState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          lastAutoBackupAt: savedAt,
+        },
+      }));
+      return { ok: true, savedAt };
+    } catch {
+      return { ok: false, savedAt };
+    }
+  }, [state]);
+
+  const restoreAutoBackup = useCallback((): { ok: boolean; error?: string } => {
+    try {
+      const raw = window.localStorage.getItem(AUTO_BACKUP_STORAGE_KEY);
+      if (!raw) {
+        return { ok: false, error: 'No automatic backup snapshot found yet.' };
+      }
+      return importData(raw);
+    } catch {
+      return { ok: false, error: 'Could not read automatic backup snapshot.' };
+    }
+  }, [importData]);
+
   const value = useMemo<FitnessContextValue>(
     () => ({
       exercises: state.exercises,
       plans: state.plans,
+      routines: state.routines,
       logs: state.logs,
       settings: state.settings,
       bodyProfile: state.bodyProfile,
@@ -1211,6 +1722,9 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savedMeals: state.savedMeals,
       calorieLogs: state.calorieLogs,
       stepEntries: state.stepEntries,
+      outdoorRoutes: state.outdoorRoutes,
+      exercisePRs: state.exercisePRs,
+      unlockedAchievements: state.unlockedAchievements,
       favoriteExerciseIds: state.favoriteExerciseIds,
       programs,
       customPrograms: state.customPrograms,
@@ -1220,9 +1734,17 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       createPlan,
       saveGeneratedPlans,
       updatePlan,
+      renamePlan,
+      togglePlanActive,
       deletePlan,
       duplicatePlan,
+      createRoutine,
+      updateRoutine,
+      deleteRoutine,
+      toggleRoutineActive,
       addExerciseToPlan,
+      addOutdoorRoute,
+      deleteOutdoorRoute,
       startProgram,
       completeProgramDay,
       leaveProgram,
@@ -1240,6 +1762,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       deleteWeightEntry,
       addSavedMeal,
       updateSavedMeal,
+      toggleFavoriteMeal,
       deleteSavedMeal,
       addCalorieLog,
       deleteCalorieLog,
@@ -1252,6 +1775,9 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       exportData,
       importData,
       resetData,
+      hasAutoBackupSnapshot,
+      runAutoBackupNow,
+      restoreAutoBackup,
     }),
     [
       state,
@@ -1261,9 +1787,17 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       createPlan,
       saveGeneratedPlans,
       updatePlan,
+      renamePlan,
+      togglePlanActive,
       deletePlan,
       duplicatePlan,
+      createRoutine,
+      updateRoutine,
+      deleteRoutine,
+      toggleRoutineActive,
       addExerciseToPlan,
+      addOutdoorRoute,
+      deleteOutdoorRoute,
       startProgram,
       completeProgramDay,
       leaveProgram,
@@ -1281,6 +1815,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       deleteWeightEntry,
       addSavedMeal,
       updateSavedMeal,
+      toggleFavoriteMeal,
       deleteSavedMeal,
       addCalorieLog,
       deleteCalorieLog,
@@ -1293,6 +1828,9 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       exportData,
       importData,
       resetData,
+      hasAutoBackupSnapshot,
+      runAutoBackupNow,
+      restoreAutoBackup,
     ]
   );
 

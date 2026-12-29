@@ -6,13 +6,13 @@ import {
   FRONT_OUTLINE_PATH,
   type BodyAnatomyPart,
 } from '../data/bodyAnatomy';
-import { useFitnessStore } from '../store/useFitnessStore';
 import type { TargetMuscle } from '../types/workout';
 import { TARGET_MUSCLE_LABELS } from '../types/workout';
 
 interface MuscleDiagramProps {
   primaryMuscles: TargetMuscle[];
   secondaryMuscles?: TargetMuscle[];
+  compact?: boolean;
 }
 
 interface DiagramPalette {
@@ -37,18 +37,6 @@ const LIGHT_PALETTE: DiagramPalette = {
   hairFill: '#94a3b8',
   seamStroke: '#ffffff',
   outlineStroke: '#94a3b8',
-};
-
-const DARK_PALETTE: DiagramPalette = {
-  primaryFill: '#10b981',
-  primaryStroke: '#059669',
-  secondaryFill: '#6ee7b7',
-  secondaryStroke: '#34d399',
-  inactiveFill: '#1e293b',
-  structuralFill: '#334155',
-  hairFill: '#475569',
-  seamStroke: '#0f172a',
-  outlineStroke: '#64748b',
 };
 
 const FRONT_SLUG_MAP: Record<string, TargetMuscle[]> = {
@@ -154,16 +142,73 @@ function renderParts(
 export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
   primaryMuscles,
   secondaryMuscles = [],
+  compact = false,
 }) => {
-  const { settings } = useFitnessStore();
-  const isDark = settings.theme === 'dark';
-  const palette = isDark ? DARK_PALETTE : LIGHT_PALETTE;
+  const palette = LIGHT_PALETTE;
 
   const primarySet = new Set(primaryMuscles);
   const secondarySet = new Set(
     secondaryMuscles.filter((m) => !primarySet.has(m))
   );
   const uniqueSecondary = Array.from(secondarySet);
+
+  if (compact) {
+    return (
+      <div
+        className="flex items-center justify-center gap-1 rounded-2xl bg-white border border-slate-200 dark:border-white/[0.12] px-1.5 py-1.5 shrink-0"
+        aria-label="Target muscle visual"
+      >
+        <svg
+          viewBox="0 0 724 1448"
+          className="w-[38px] h-[76px]"
+          role="img"
+          aria-label="Front muscles"
+        >
+          {renderParts(
+            BODY_FRONT_PARTS,
+            FRONT_SLUG_MAP,
+            primarySet,
+            secondarySet,
+            palette,
+            'front'
+          )}
+          <path
+            d={FRONT_OUTLINE_PATH}
+            fill="none"
+            stroke={palette.outlineStroke}
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <svg
+          viewBox="724 0 724 1448"
+          className="w-[38px] h-[76px]"
+          role="img"
+          aria-label="Back muscles"
+        >
+          {renderParts(
+            BODY_BACK_PARTS,
+            BACK_SLUG_MAP,
+            primarySet,
+            secondarySet,
+            palette,
+            'back'
+          )}
+          <path
+            d={BACK_OUTLINE_PATH}
+            fill="none"
+            stroke={palette.outlineStroke}
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2.5 shadow-xs">
@@ -191,67 +236,69 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 items-center py-1">
-        {/* FRONT VIEW */}
-        <div className="flex flex-col items-center">
-          <svg
-            viewBox="0 0 724 1448"
-            className="w-full max-w-[120px] h-auto"
-            role="img"
-            aria-label="Front anatomical muscle diagram"
-          >
-            {renderParts(
-              BODY_FRONT_PARTS,
-              FRONT_SLUG_MAP,
-              primarySet,
-              secondarySet,
-              palette,
-              'front'
-            )}
-            <path
-              d={FRONT_OUTLINE_PATH}
-              fill="none"
-              stroke={palette.outlineStroke}
-              strokeWidth={2}
-              vectorEffect="non-scaling-stroke"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
-            Front
-          </span>
-        </div>
+      <div className="bg-white rounded-xl p-2.5 border border-slate-200/80 dark:border-white/[0.1]">
+        <div className="grid grid-cols-2 gap-3 items-center py-1">
+          {/* FRONT VIEW */}
+          <div className="flex flex-col items-center">
+            <svg
+              viewBox="0 0 724 1448"
+              className="w-full max-w-[120px] h-auto"
+              role="img"
+              aria-label="Front anatomical muscle diagram"
+            >
+              {renderParts(
+                BODY_FRONT_PARTS,
+                FRONT_SLUG_MAP,
+                primarySet,
+                secondarySet,
+                palette,
+                'front'
+              )}
+              <path
+                d={FRONT_OUTLINE_PATH}
+                fill="none"
+                stroke={palette.outlineStroke}
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-600 mt-1">
+              Front
+            </span>
+          </div>
 
-        {/* BACK VIEW */}
-        <div className="flex flex-col items-center">
-          <svg
-            viewBox="724 0 724 1448"
-            className="w-full max-w-[120px] h-auto"
-            role="img"
-            aria-label="Back anatomical muscle diagram"
-          >
-            {renderParts(
-              BODY_BACK_PARTS,
-              BACK_SLUG_MAP,
-              primarySet,
-              secondarySet,
-              palette,
-              'back'
-            )}
-            <path
-              d={BACK_OUTLINE_PATH}
-              fill="none"
-              stroke={palette.outlineStroke}
-              strokeWidth={2}
-              vectorEffect="non-scaling-stroke"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
-            Back
-          </span>
+          {/* BACK VIEW */}
+          <div className="flex flex-col items-center">
+            <svg
+              viewBox="724 0 724 1448"
+              className="w-full max-w-[120px] h-auto"
+              role="img"
+              aria-label="Back anatomical muscle diagram"
+            >
+              {renderParts(
+                BODY_BACK_PARTS,
+                BACK_SLUG_MAP,
+                primarySet,
+                secondarySet,
+                palette,
+                'back'
+              )}
+              <path
+                d={BACK_OUTLINE_PATH}
+                fill="none"
+                stroke={palette.outlineStroke}
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-600 mt-1">
+              Back
+            </span>
+          </div>
         </div>
       </div>
 

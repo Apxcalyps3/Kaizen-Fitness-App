@@ -1,9 +1,91 @@
-import type { FoodItem, MacroValues } from '../data/foods';
+import type { FoodCategory, FoodItem, MacroValues } from '../data/foods';
 
 export type PortionMode = 'servings' | 'grams';
+export type MacroFilter = 'all' | 'high_protein' | 'low_carb' | 'low_cal';
 
 export interface CalculatedMacros extends MacroValues {
   grams: number;
+}
+
+export function filterFoodsByCategory(
+  foods: FoodItem[],
+  category: FoodCategory | 'All'
+): FoodItem[] {
+  if (category === 'All') return foods;
+  return foods.filter((f) => f.category === category);
+}
+
+export function getFoodVisual(
+  food: Pick<FoodItem, 'name' | 'category'>
+): { emoji: string; bgClass: string } {
+  const n = food.name.toLowerCase();
+  if (/sinigang|tinola|bulalo|nilaga|kare-kare|monggo|arroz caldo|champorado/.test(n)) {
+    return { emoji: '🍲', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+  }
+  if (/pancit/.test(n)) return { emoji: '🍜', bgClass: 'bg-orange-100 dark:bg-orange-500/20' };
+  if (/lumpia/.test(n)) return { emoji: '🥟', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+  if (/tortang talong/.test(n)) return { emoji: '🍆', bgClass: 'bg-purple-100 dark:bg-purple-500/20' };
+  if (/pandesal/.test(n)) return { emoji: '🥖', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+  if (/halo-halo|taho/.test(n)) return { emoji: '🍧', bgClass: 'bg-pink-100 dark:bg-pink-500/20' };
+  if (/turon/.test(n)) return { emoji: '🍌', bgClass: 'bg-yellow-100 dark:bg-yellow-500/20' };
+  if (/sisig|bistek|pinakbet|laing|lechon/.test(n)) {
+    return { emoji: '🥘', bgClass: 'bg-rose-100 dark:bg-rose-500/20' };
+  }
+  if (/tapsilog|bangusilog|tosilog|longsilog|sinangag/.test(n)) {
+    return { emoji: '🍚', bgClass: 'bg-stone-100 dark:bg-stone-700/50' };
+  }
+  if (/adobo|inasal/.test(n)) return { emoji: '🍗', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+  if (/bangus/.test(n)) return { emoji: '🐟', bgClass: 'bg-sky-100 dark:bg-sky-500/20' };
+  if (/tapa/.test(n)) return { emoji: '🥩', bgClass: 'bg-rose-100 dark:bg-rose-500/20' };
+  if (/chicken|turkey|duck/.test(n)) return { emoji: '🍗', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+  if (/beef|steak|pork|bacon|ham|lamb|jerky/.test(n)) return { emoji: '🥩', bgClass: 'bg-rose-100 dark:bg-rose-500/20' };
+  if (/salmon|tuna|fish|cod|tilapia|sardine|trout|mackerel/.test(n)) return { emoji: '🐟', bgClass: 'bg-sky-100 dark:bg-sky-500/20' };
+  if (/shrimp|prawn|crab|scallop|squid/.test(n)) return { emoji: '🦐', bgClass: 'bg-orange-100 dark:bg-orange-500/20' };
+  if (/egg/.test(n)) return { emoji: '🥚', bgClass: 'bg-amber-50 dark:bg-amber-500/20' };
+  if (/milk|yogurt|kefir|whey|casein|shake|protein powder/.test(n)) return { emoji: '🥛', bgClass: 'bg-slate-100 dark:bg-slate-700/50' };
+  if (/cheese|cottage/.test(n)) return { emoji: '🧀', bgClass: 'bg-yellow-100 dark:bg-yellow-500/20' };
+  if (/rice|oat|quinoa|pasta|noodle|couscous|barley/.test(n)) return { emoji: '🍚', bgClass: 'bg-stone-100 dark:bg-stone-700/50' };
+  if (/bread|toast|bagel|tortilla|wrap|pita/.test(n)) return { emoji: '🍞', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+  if (/potato|yam|fries/.test(n)) return { emoji: '🥔', bgClass: 'bg-orange-100 dark:bg-orange-500/20' };
+  if (/tofu|tempeh|edamame|bean|lentil|chickpea/.test(n)) return { emoji: '🫘', bgClass: 'bg-emerald-100 dark:bg-emerald-500/20' };
+  if (/avocado/.test(n)) return { emoji: '🥑', bgClass: 'bg-emerald-100 dark:bg-emerald-500/20' };
+  if (/almond|walnut|peanut|cashew|pecan|pistachio|nut|seed|chia|flax/.test(n)) return { emoji: '🥜', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+  if (/oil|butter|ghee/.test(n)) return { emoji: '🧈', bgClass: 'bg-yellow-100 dark:bg-yellow-500/20' };
+  if (/banana/.test(n)) return { emoji: '🍌', bgClass: 'bg-yellow-100 dark:bg-yellow-500/20' };
+  if (/apple|pear/.test(n)) return { emoji: '🍎', bgClass: 'bg-rose-100 dark:bg-rose-500/20' };
+  if (/berr|strawberr|blueberr|raspberr/.test(n)) return { emoji: '🫐', bgClass: 'bg-indigo-100 dark:bg-indigo-500/20' };
+  if (/orange|mango|pineapple|grape|melon|kiwi|peach|fruit/.test(n)) return { emoji: '🍊', bgClass: 'bg-orange-100 dark:bg-orange-500/20' };
+  if (/broccoli|spinach|kale|lettuce|cucumber|zucchini|asparagus|green|cabbage|pepper|carrot|onion|tomato|mushroom|corn/.test(n)) {
+    return { emoji: '🥦', bgClass: 'bg-emerald-100 dark:bg-emerald-500/20' };
+  }
+  if (/coffee|tea|espresso|matcha/.test(n)) return { emoji: '☕', bgClass: 'bg-stone-200 dark:bg-stone-700/60' };
+  if (/chocolate|cookie|bar|honey|jam|syrup/.test(n)) return { emoji: '🍫', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+
+  switch (food.category) {
+    case 'Protein': return { emoji: '🍖', bgClass: 'bg-rose-100 dark:bg-rose-500/20' };
+    case 'Dairy & Eggs': return { emoji: '🥛', bgClass: 'bg-sky-100 dark:bg-sky-500/20' };
+    case 'Carbs': return { emoji: '🌾', bgClass: 'bg-amber-100 dark:bg-amber-500/20' };
+    case 'Fats & Nuts': return { emoji: '🥜', bgClass: 'bg-yellow-100 dark:bg-yellow-500/20' };
+    case 'Fruits': return { emoji: '🍓', bgClass: 'bg-pink-100 dark:bg-pink-500/20' };
+    case 'Vegetables': return { emoji: '🥬', bgClass: 'bg-emerald-100 dark:bg-emerald-500/20' };
+    default: return { emoji: '🍽️', bgClass: 'bg-slate-100 dark:bg-slate-800' };
+  }
+}
+
+export function filterFoodsByMacro(
+  foods: FoodItem[],
+  filter: MacroFilter
+): FoodItem[] {
+  switch (filter) {
+    case 'high_protein':
+      return foods.filter((f) => f.per100g.protein >= 15);
+    case 'low_carb':
+      return foods.filter((f) => f.per100g.carbs <= 10);
+    case 'low_cal':
+      return foods.filter((f) => f.per100g.calories <= 100);
+    default:
+      return foods;
+  }
 }
 
 function round1(val: number): number {

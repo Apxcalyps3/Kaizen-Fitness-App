@@ -168,7 +168,7 @@ export const OnlineCatalogModal: React.FC<OnlineCatalogModalProps> = ({
                   onClick={() => setMuscleGroup(group)}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition-colors shrink-0 ${
                     active
-                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-[#04130D] border-emerald-800 dark:border-emerald-500'
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-500'
                       : 'bg-white dark:bg-[#151B19] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.08] hover:border-emerald-400/50'
                   }`}
                 >
@@ -199,7 +199,7 @@ export const OnlineCatalogModal: React.FC<OnlineCatalogModalProps> = ({
               <button
                 type="button"
                 onClick={() => void loadCatalog()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-bold"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Retry
@@ -224,7 +224,7 @@ export const OnlineCatalogModal: React.FC<OnlineCatalogModalProps> = ({
                 return (
                   <div
                     key={item.catalogId}
-                    className={`rounded-2xl bg-white dark:bg-[#121716] border overflow-hidden transition-colors ${
+                    className={`rounded-2xl bg-white dark:bg-kaizen-surface border overflow-hidden transition-colors ${
                       isExpanded
                         ? 'border-emerald-700/70 dark:border-emerald-400/50'
                         : 'border-slate-200 dark:border-white/[0.07]'
@@ -283,7 +283,7 @@ export const OnlineCatalogModal: React.FC<OnlineCatalogModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleImport(item)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-[11px] font-extrabold min-h-[34px] shrink-0 transition-colors"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-[11px] font-extrabold min-h-[34px] shrink-0 transition-colors"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Import
@@ -292,12 +292,12 @@ export const OnlineCatalogModal: React.FC<OnlineCatalogModalProps> = ({
                     </div>
 
                     {isExpanded && (
-                      <div className="border-t border-slate-200 dark:border-white/[0.07] px-3 pb-3 pt-2.5 space-y-2.5 bg-slate-50/70 dark:bg-[#0D1210]">
+                      <div className="border-t border-slate-200 dark:border-white/[0.07] px-3 pb-3 pt-2.5 space-y-2.5 bg-slate-50/70 dark:bg-kaizen-inset">
                         <MuscleDiagram
                           primaryMuscles={item.mapped.primaryMuscles ?? []}
                           secondaryMuscles={item.mapped.secondaryMuscles}
                         />
-                        <div className="rounded-xl bg-white dark:bg-[#121716] border border-slate-200/80 dark:border-white/[0.07] p-3 space-y-1.5">
+                        <div className="rounded-xl bg-white dark:bg-kaizen-surface border border-slate-200/80 dark:border-white/[0.07] p-3 space-y-1.5">
                           <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                             How to Perform
                           </h4>

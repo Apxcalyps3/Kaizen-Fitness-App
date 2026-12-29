@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { ExerciseFormGif } from './ExerciseFormGif';
 import { MuscleDiagram } from './MuscleDiagram';
-import type { WeightUnit } from '../types/workout';
+import type { VoiceGender, WeightUnit } from '../types/workout';
 import {
   formatDuration,
   playCountdownTick,
@@ -56,9 +56,11 @@ interface GuidedWorkoutPlayerProps {
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   voiceEnabled: boolean;
+  voiceGender?: VoiceGender;
   onToggleVoice: () => void;
   restNotificationEnabled: boolean;
   onMarkSetCompleted: (entryIdx: number, setIdx: number, completed: boolean) => void;
+  onSkipExercise?: (entryIdx: number) => void;
   onFinish: () => void;
 }
 
@@ -71,9 +73,11 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   soundEnabled,
   hapticsEnabled,
   voiceEnabled,
+  voiceGender = 'system',
   onToggleVoice,
   restNotificationEnabled,
   onMarkSetCompleted,
+  onSkipExercise,
   onFinish,
 }) => {
   const stages = useMemo(() => buildGuidedStages(entries), [entries]);
@@ -250,9 +254,9 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
           currentStage.type === 'work'
             ? currentStage.exerciseName
             : upNextStage?.exerciseName ?? 'Rest';
-        speakCue(formatGetReadyCue(targetName), voiceEnabled);
+        speakCue(formatGetReadyCue(targetName), voiceEnabled, voiceGender);
       } else {
-        speakCue(String(readyCountdown), voiceEnabled);
+        speakCue(String(readyCountdown), voiceEnabled, voiceGender);
       }
     }
     const timer = window.setTimeout(() => {
@@ -266,6 +270,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     soundEnabled,
     upNextStage?.exerciseName,
     voiceEnabled,
+    voiceGender,
   ]);
 
   // Speak stage-start cues and sync background rest notifications while playing
@@ -288,13 +293,15 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
               : `${currentStage.target.raw} reps`;
         speakCue(
           formatWorkStartCue(currentStage.exerciseName, targetLabel),
-          voiceEnabled
+          voiceEnabled,
+          voiceGender
         );
       } else {
         const dur = stageRemaining ?? currentStage.restSeconds ?? 60;
         speakCue(
           formatRestStartCue(dur, upNextStage?.exerciseName),
-          voiceEnabled
+          voiceEnabled,
+          voiceGender
         );
         if (restNotificationEnabled && dur > 0) {
           void scheduleRestCompleteNotification(dur, upNextStage?.exerciseName);
@@ -310,6 +317,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     stageRemaining,
     upNextStage?.exerciseName,
     voiceEnabled,
+    voiceGender,
   ]);
 
   // Countdown timer for timed work sets & rest stages
@@ -324,10 +332,10 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       advancedStageKeyRef.current = stageKey;
       if (currentStage.type === 'rest') {
         void cancelRestCompleteNotification();
-        speakCue('Go', voiceEnabled);
+        speakCue('Go', voiceEnabled, voiceGender);
       } else {
         const hasNext = getNextStageIndex(stages, safeStageIndex) !== null;
-        speakCue(hasNext ? 'Rest' : 'Done', voiceEnabled);
+        speakCue(hasNext ? 'Rest' : 'Done', voiceEnabled, voiceGender);
       }
       if (soundEnabled) playTimerBeep();
       if (hapticsEnabled) triggerHaptic('success');
@@ -344,7 +352,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       const halfKey = `${stageKey}:half`;
       if (lastHalfwayKeyRef.current !== halfKey) {
         lastHalfwayKeyRef.current = halfKey;
-        speakCue('Halfway', voiceEnabled);
+        speakCue('Halfway', voiceEnabled, voiceGender);
       }
     }
 
@@ -354,7 +362,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
         lastCueKeyRef.current = cueKey;
         if (soundEnabled) playCountdownTick(false);
         if (hapticsEnabled) triggerHaptic('light');
-        speakCue(String(stageRemaining), voiceEnabled);
+        speakCue(String(stageRemaining), voiceEnabled, voiceGender);
       }
     }
 
@@ -374,6 +382,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     stageTotalSeconds,
     stages,
     voiceEnabled,
+    voiceGender,
   ]);
 
   // Auto-Pace rep counter for rep-based work sets
@@ -392,7 +401,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       setCurrentRep((prev) => {
         const next = prev + 1;
         const clamped = targetReps && next >= targetReps ? targetReps : next;
-        speakCue(String(clamped), voiceEnabled);
+        speakCue(String(clamped), voiceEnabled, voiceGender);
         return clamped;
       });
       if (soundEnabled) playRepTick();
@@ -400,7 +409,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     }, paceSeconds * 1000);
 
     return () => window.clearInterval(interval);
-  }, [currentStage, hapticsEnabled, isAutoPacing, paceSeconds, soundEnabled, voiceEnabled]);
+  }, [currentStage, hapticsEnabled, isAutoPacing, paceSeconds, soundEnabled, voiceEnabled, voiceGender]);
 
   // Auto-advance when Auto-Pace reaches targetReps
   useEffect(() => {
@@ -579,7 +588,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       </div>
 
       {/* Main Hero Stage Card */}
-      <div className="relative bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 shadow-sm overflow-hidden">
+      <div className="relative bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 shadow-sm overflow-hidden">
         {/* 3-Second Get Ready Overlay */}
         {readyCountdown !== null && (
           <div
@@ -642,7 +651,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
               <button
                 type="button"
                 onClick={handleCompleteOrNext}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
               >
                 <SkipForward className="h-4 w-4" />
                 Skip Rest
@@ -800,7 +809,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                 <button
                   type="button"
                   onClick={handleManualDone}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
                 >
                   <Check className="h-4 w-4" />
                   Complete Set Early
@@ -837,7 +846,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
                     <button
                       type="button"
                       onClick={handleManualDone}
-                      className="inline-flex items-center gap-1 px-4 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
+                      className="inline-flex items-center gap-1 px-4 py-2.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[42px] kaizen-glow-cta transition-all"
                     >
                       <Check className="h-4 w-4" />
                       Done
@@ -889,14 +898,14 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       </div>
 
       {/* Bottom Media-Style Playback Controls */}
-      <div className="bg-white dark:bg-[#121716] border border-slate-200 dark:border-white/[0.07] rounded-3xl p-3 shadow-sm">
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-3 shadow-sm">
         <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2">
           <button
             type="button"
             onClick={handlePrev}
             disabled={safeStageIndex === 0}
             aria-label="Previous stage"
-            className="h-12 rounded-full bg-slate-100 dark:bg-[#171E1C] hover:bg-slate-200 dark:hover:bg-[#1E2724] disabled:opacity-40 disabled:pointer-events-none text-slate-800 dark:text-white flex items-center justify-center gap-1 text-xs font-bold border border-transparent dark:border-white/[0.06]"
+            className="h-12 rounded-full bg-slate-100 dark:bg-kaizen-elevated hover:bg-slate-200 dark:hover:bg-[#1E2724] disabled:opacity-40 disabled:pointer-events-none text-slate-800 dark:text-white flex items-center justify-center gap-1 text-xs font-bold border border-transparent dark:border-white/[0.06]"
           >
             <SkipBack className="h-4 w-4" />
             Prev
@@ -906,7 +915,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
             type="button"
             onClick={handlePlayPause}
             aria-label={isPlaying ? 'Pause guided workout' : 'Play guided workout'}
-            className="h-14 w-14 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#04130D] flex items-center justify-center kaizen-glow-cta active:scale-95 transition-all"
+            className="h-14 w-14 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink flex items-center justify-center kaizen-glow-cta active:scale-95 transition-all"
           >
             {isPlaying ? (
               <Pause className="h-6 w-6 fill-current" />
@@ -935,6 +944,21 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
             <Square className="h-4 w-4 fill-current" />
           </button>
         </div>
+        {!isRest && onSkipExercise && currentStage && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsPlaying(false);
+              setReadyCountdown(null);
+              stopSpeaking();
+              onSkipExercise(currentStage.entryIndex);
+            }}
+            className="mt-2.5 w-full py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-amber-500/50 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-300 inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <SkipForward className="h-3.5 w-3.5" />
+            Skip Exercise ({currentStage.exerciseName})
+          </button>
+        )}
       </div>
     </div>
   );

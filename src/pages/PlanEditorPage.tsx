@@ -453,7 +453,7 @@ export const PlanEditorPage: React.FC<PlanEditorPageProps> = ({
             htmlFor="plan-name"
             className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
           >
-            Plan Name *
+            {existingPlan ? 'Plan Name (Rename)' : 'Plan Name'} *
           </label>
           <input
             id="plan-name"
