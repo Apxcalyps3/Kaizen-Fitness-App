@@ -113,9 +113,9 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Prepare kaizen-release.apk for GitHub Release
+      - name: Prepare versioned APK for GitHub Release
         if: steps.signing.outputs.signed == 'true' && steps.release_meta.outputs.tag != ''
-        run: cp android/app/build/outputs/apk/release/app-release.apk kaizen-release.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk "kaizen-${{ steps.release_meta.outputs.tag }}-release.apk"
 
       - name: Publish GitHub Release
         if: steps.signing.outputs.signed == 'true' && steps.release_meta.outputs.tag != ''
@@ -124,7 +124,7 @@ jobs:
           tag_name: ${{ steps.release_meta.outputs.tag }}
           name: Kaizen ${{ steps.release_meta.outputs.tag }}
           generate_release_notes: true
-          files: kaizen-release.apk
+          files: kaizen-${{ steps.release_meta.outputs.tag }}-release.apk
 
       - name: Build Debug APK (fallback when signing secrets are not set)
         if: steps.signing.outputs.signed != 'true'
