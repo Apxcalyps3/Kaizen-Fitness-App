@@ -8,16 +8,27 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Download,
   Dumbbell,
   ExternalLink,
   HelpCircle,
   Info,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   WifiOff,
   X,
 } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
+import {
+  APP_VERSION,
+  APP_VERSION_LABEL,
+  GITHUB_RELEASES_URL,
+  type UpdateCheckResult,
+  checkForAppUpdate,
+  formatLastChecked,
+  getCachedUpdateCheck,
+} from '../utils/appUpdater';
 import {
   GITHUB_ISSUES_URL,
   type IssueCategory,
@@ -28,6 +39,7 @@ import {
 interface AboutHelpModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onUpdateStatusChange?: (hasUpdate: boolean) => void;
 }
 
 type ModalTab = 'about' | 'help' | 'report';
@@ -105,6 +117,7 @@ const GUIDE_ITEMS: GuideItem[] = [
 export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
   isOpen,
   onClose,
+  onUpdateStatusChange,
 }) => {
   const { settings } = useFitnessStore();
   const [tab, setTab] = useState<ModalTab>('about');
@@ -115,6 +128,22 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
   const [issueSteps, setIssueSteps] = useState('');
   const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(() =>
+    getCachedUpdateCheck()
+  );
+
+  const handleCheckForUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const result = await checkForAppUpdate();
+      setUpdateResult(result);
+      onUpdateStatusChange?.(result.status === 'update_available');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const platform = Capacitor.getPlatform();
   const themeLabel = settings.theme === 'dark' ? 'Dark' : 'Light';
@@ -133,7 +162,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
     steps: issueCategory === 'bug' ? issueSteps : undefined,
     includeDiagnostics,
     diagnostics: {
-      appVersion: 'v1.6.0',
+      appVersion: APP_VERSION_LABEL,
       platform,
       theme: themeLabel,
       viewport: viewportLabel,
@@ -272,7 +301,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
                     </span>
                   </div>
                   <span className="shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-800/10 dark:bg-emerald-500/15 border border-emerald-700/25 dark:border-emerald-400/30 text-emerald-900 dark:text-emerald-300">
-                    v1.6.0
+                    {APP_VERSION_LABEL}
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
@@ -322,7 +351,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
               <div className="rounded-2xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] divide-y divide-slate-200 dark:divide-white/[0.07] text-xs">
                 <div className="flex items-center justify-between px-3.5 py-2.5">
                   <span className="text-slate-500 dark:text-slate-400">Version</span>
-                  <span className="font-bold text-slate-900 dark:text-white">1.6.0</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{APP_VERSION}</span>
                 </div>
                 <div className="flex items-center justify-between px-3.5 py-2.5">
                   <span className="text-slate-500 dark:text-slate-400">Data Storage</span>
@@ -332,6 +361,98 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
                   <span className="text-slate-500 dark:text-slate-400">Design</span>
                   <span className="font-bold text-slate-900 dark:text-white">Matte Greenscale</span>
                 </div>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      App Updates
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {updateResult
+                        ? `Last checked: ${formatLastChecked(updateResult.checkedAt)}`
+                        : 'Check GitHub Releases for a newer APK.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checkingUpdate}
+                    onClick={() => void handleCheckForUpdates()}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-60 text-white dark:text-kaizen-cta-ink text-[11px] font-bold min-h-[34px] transition-colors"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 shrink-0 ${checkingUpdate ? 'animate-spin' : ''}`}
+                    />
+                    {checkingUpdate
+                      ? 'Checking…'
+                      : updateResult?.status === 'offline' ||
+                          updateResult?.status === 'error'
+                        ? 'Retry'
+                        : updateResult?.status === 'up_to_date'
+                          ? 'Check Again'
+                          : 'Check for Updates'}
+                  </button>
+                </div>
+
+                {!checkingUpdate && updateResult?.status === 'up_to_date' && (
+                  <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 px-3 py-2 flex items-center gap-2 text-[11px] font-medium text-emerald-900 dark:text-emerald-300">
+                    <Check className="h-3.5 w-3.5 shrink-0" />
+                    <span>You&apos;re on the latest version ({APP_VERSION_LABEL}).</span>
+                  </div>
+                )}
+
+                {!checkingUpdate && updateResult?.status === 'update_available' && (
+                  <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-300 dark:border-emerald-500/35 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-emerald-950 dark:text-emerald-200">
+                        Update Available
+                      </span>
+                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink">
+                        v{updateResult.latestVersion}
+                      </span>
+                    </div>
+                    {updateResult.releaseNotes && (
+                      <p className="text-[11px] leading-snug text-slate-700 dark:text-slate-300 whitespace-pre-line">
+                        {updateResult.releaseNotes}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {updateResult.apkDownloadUrl && (
+                        <a
+                          href={updateResult.apkDownloadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-[11px] font-bold min-h-[34px]"
+                        >
+                          <Download className="h-3.5 w-3.5 shrink-0" />
+                          Download APK
+                        </a>
+                      )}
+                      <a
+                        href={updateResult.releaseUrl || GITHUB_RELEASES_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-emerald-700/30 dark:border-emerald-400/35 bg-white/80 dark:bg-kaizen-surface text-emerald-900 dark:text-emerald-300 text-[11px] font-bold min-h-[34px]"
+                      >
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                        View on GitHub
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {!checkingUpdate &&
+                  (updateResult?.status === 'offline' ||
+                    updateResult?.status === 'error') && (
+                    <div className="rounded-xl bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.08] px-3 py-2 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                      <WifiOff className="h-3.5 w-3.5 shrink-0 mt-0.5 text-slate-500 dark:text-slate-400" />
+                      <span className="leading-snug">
+                        {updateResult.errorMessage ??
+                          'Could not check for updates right now. Kaizen continues working 100% offline.'}
+                      </span>
+                    </div>
+                  )}
               </div>
             </>
           )}
@@ -495,7 +616,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
                     Include app &amp; device info (no personal data)
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    v1.6.0 · {platform} · {themeLabel}
+                    {APP_VERSION_LABEL} · {platform} · {themeLabel}
                     {viewportLabel ? ` · ${viewportLabel}` : ''}
                   </div>
                 </div>

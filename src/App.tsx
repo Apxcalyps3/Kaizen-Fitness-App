@@ -8,6 +8,10 @@ import { HomePage } from './pages/HomePage';
 import { PlansPage } from './pages/PlansPage';
 import { FitnessProvider, useFitnessStore } from './store/useFitnessStore';
 import type { WorkoutPlan } from './types/workout';
+import {
+  getCachedUpdateCheck,
+  runPassiveUpdateCheckIfDue,
+} from './utils/appUpdater';
 import { syncScheduledReminders } from './utils/notifications';
 
 const AboutHelpModal = lazy(() =>
@@ -59,6 +63,9 @@ const KaizenApp: React.FC = () => {
   const [screen, setScreen] = useState<Screen>({ mode: 'tab', tab: 'home' });
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [aboutHelpOpen, setAboutHelpOpen] = useState(false);
+  const [hasUpdateAvailable, setHasUpdateAvailable] = useState(
+    () => getCachedUpdateCheck()?.status === 'update_available'
+  );
   const lastTabRef = useRef<NavTab>('home');
   const [historyExpandedLogId, setHistoryExpandedLogId] = useState<string | null>(null);
   const [bodyTargetDate, setBodyTargetDate] = useState<string | undefined>(undefined);
@@ -88,6 +95,19 @@ const KaizenApp: React.FC = () => {
       // Running in browser
     }
   }, [settings.theme]);
+
+  // Throttled passive check for app updates (at most once every 24h when online)
+  useEffect(() => {
+    let cancelled = false;
+    void runPassiveUpdateCheckIfDue().then((res) => {
+      if (!cancelled && res) {
+        setHasUpdateAvailable(res.status === 'update_available');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Keep scheduled local reminders in sync with plans & notification settings
   useEffect(() => {
@@ -148,12 +168,22 @@ const KaizenApp: React.FC = () => {
     <div className="flex items-center gap-1.5">
       <button
         type="button"
-        aria-label="About & Help"
-        title="About & Help"
+        aria-label={
+          hasUpdateAvailable ? 'About & Help (update available)' : 'About & Help'
+        }
+        title={
+          hasUpdateAvailable ? 'About & Help · Update available' : 'About & Help'
+        }
         onClick={() => setAboutHelpOpen(true)}
-        className="h-11 w-11 rounded-full flex items-center justify-center transition-all bg-slate-100/90 dark:bg-kaizen-elevated border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-[#1E2724] hover:text-emerald-800 dark:hover:text-emerald-300"
+        className="relative h-11 w-11 rounded-full flex items-center justify-center transition-all bg-slate-100/90 dark:bg-kaizen-elevated border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-[#1E2724] hover:text-emerald-800 dark:hover:text-emerald-300"
       >
         <HelpCircle className="h-5 w-5" />
+        {hasUpdateAvailable && (
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-emerald-600 dark:bg-emerald-400 ring-2 ring-white dark:ring-kaizen-elevated"
+          />
+        )}
       </button>
       <button
         type="button"
@@ -314,6 +344,7 @@ const KaizenApp: React.FC = () => {
           <AboutHelpModal
             isOpen={aboutHelpOpen}
             onClose={() => setAboutHelpOpen(false)}
+            onUpdateStatusChange={setHasUpdateAvailable}
           />
         )}
       </Suspense>

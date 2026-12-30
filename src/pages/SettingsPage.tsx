@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Bell,
+  Check,
   ChevronDown,
   Download,
   ExternalLink,
@@ -14,6 +15,7 @@ import {
   Upload,
   Vibrate,
   Volume2,
+  WifiOff,
 } from 'lucide-react';
 import { useFitnessStore } from '../store/useFitnessStore';
 import {
@@ -49,6 +51,14 @@ import {
 import { STRAVA_UPLOAD_URL } from '../utils/stravaExport';
 import { type ParseWorkoutCsvResult, parseWorkoutCsv } from '../utils/workoutImport';
 import { formatLoggedTime } from '../utils/deviceStatus';
+import {
+  APP_VERSION_LABEL,
+  GITHUB_RELEASES_URL,
+  type UpdateCheckResult,
+  checkForAppUpdate,
+  formatLastChecked,
+  getCachedUpdateCheck,
+} from '../utils/appUpdater';
 
 interface IntegrationAppDef {
   id: string;
@@ -273,7 +283,22 @@ export const SettingsPage: React.FC = () => {
     nutrition: false,
   });
   const [hcSyncing, setHcSyncing] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(() =>
+    getCachedUpdateCheck()
+  );
   const isAndroidHc = isHealthConnectPlatform();
+
+  const handleCheckForUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const result = await checkForAppUpdate();
+      setUpdateResult(result);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   useEffect(() => {
     void getNotificationPermissionStatus().then(setNotifPermission);
@@ -1708,6 +1733,97 @@ export const SettingsPage: React.FC = () => {
             className="hidden"
           />
         </div>
+      </div>
+
+      {/* App Updates */}
+      <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              App Updates
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {updateResult
+                ? `Last checked: ${formatLastChecked(updateResult.checkedAt)}`
+                : 'Check GitHub Releases for updates'}
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={checkingUpdate}
+            onClick={() => void handleCheckForUpdates()}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-60 text-white dark:text-kaizen-cta-ink text-xs font-bold min-h-[38px] transition-colors"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 shrink-0 ${checkingUpdate ? 'animate-spin' : ''}`}
+            />
+            {checkingUpdate
+              ? 'Checking…'
+              : updateResult?.status === 'offline' ||
+                  updateResult?.status === 'error'
+                ? 'Retry'
+                : 'Check for Updates'}
+          </button>
+        </div>
+
+        {!checkingUpdate && updateResult?.status === 'up_to_date' && (
+          <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 px-3 py-2 flex items-center gap-2 text-xs font-medium text-emerald-900 dark:text-emerald-300">
+            <Check className="h-3.5 w-3.5 shrink-0" />
+            <span>You&apos;re on the latest version ({APP_VERSION_LABEL}).</span>
+          </div>
+        )}
+
+        {!checkingUpdate && updateResult?.status === 'update_available' && (
+          <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-300 dark:border-emerald-500/35 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-emerald-950 dark:text-emerald-200">
+                Update Available
+              </span>
+              <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink">
+                v{updateResult.latestVersion}
+              </span>
+            </div>
+            {updateResult.releaseNotes && (
+              <p className="text-[11px] leading-snug text-slate-700 dark:text-slate-300 whitespace-pre-line">
+                {updateResult.releaseNotes}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {updateResult.apkDownloadUrl && (
+                <a
+                  href={updateResult.apkDownloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-[11px] font-bold min-h-[34px]"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                  Download APK
+                </a>
+              )}
+              <a
+                href={updateResult.releaseUrl || GITHUB_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-emerald-700/30 dark:border-emerald-400/35 bg-white/80 dark:bg-kaizen-surface text-emerald-900 dark:text-emerald-300 text-[11px] font-bold min-h-[34px]"
+              >
+                <ExternalLink className="h-3 w-3 shrink-0" />
+                View on GitHub
+              </a>
+            </div>
+          </div>
+        )}
+
+        {!checkingUpdate &&
+          (updateResult?.status === 'offline' ||
+            updateResult?.status === 'error') && (
+            <div className="rounded-2xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] px-3 py-2 flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <WifiOff className="h-3.5 w-3.5 shrink-0 mt-0.5 text-slate-500 dark:text-slate-400" />
+              <span className="leading-snug">
+                {updateResult.errorMessage ??
+                  'Could not check for updates right now. Kaizen continues working 100% offline.'}
+              </span>
+            </div>
+          )}
       </div>
 
       {/* Reset */}
