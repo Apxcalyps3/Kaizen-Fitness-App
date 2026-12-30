@@ -14,14 +14,17 @@ import {
   Pencil,
   Play,
   Plus,
+  Share2,
   Sparkles,
   Trash2,
+  Upload,
   X,
   ZoomIn,
 } from 'lucide-react';
 import { ExercisePickerModal } from '../components/ExercisePickerModal';
 import { MuscleDiagram } from '../components/MuscleDiagram';
 import { MuscleZoomModal } from '../components/MuscleZoomModal';
+import { PlanShareModal } from '../components/PlanShareModal';
 import { ProgramDetailView } from '../components/ProgramDetailView';
 
 const PlanGeneratorModal = lazy(() =>
@@ -92,6 +95,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
     togglePlanActive,
     deletePlan,
     duplicatePlan,
+    importSharedPlan,
     createRoutine,
     updateRoutine,
     deleteRoutine,
@@ -138,6 +142,9 @@ export const PlansPage: React.FC<PlansPageProps> = ({
     openProgramId
   );
   const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [shareModal, setShareModal] = useState<
+    { mode: 'export'; plan: WorkoutPlan } | { mode: 'import' } | null
+  >(null);
   const [generatorDefaultMode, setGeneratorDefaultMode] =
     useState<GeneratorOutputMode>('weekly_split');
   const [toast, setToast] = useState<string | null>(null);
@@ -347,16 +354,26 @@ export const PlansPage: React.FC<PlansPageProps> = ({
             </div>
           </div>
 
-          {plans.length > 0 && !selectMode && (
-            <div className="flex items-center justify-end">
+          {!selectMode && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => setSelectMode(true)}
+                onClick={() => setShareModal({ mode: 'import' })}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-kaizen-surface hover:border-emerald-500/50 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-colors"
               >
-                <Layers className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
-                Select Plans to Group into Routine
+                <Upload className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
+                Import Plan
               </button>
+              {plans.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectMode(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-kaizen-surface hover:border-emerald-500/50 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-colors"
+                >
+                  <Layers className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-400" />
+                  Select Plans to Group into Routine
+                </button>
+              )}
             </div>
           )}
 
@@ -845,29 +862,38 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex items-center gap-1.5 pt-1">
                         <button
                           type="button"
                           onClick={() => onStartWorkout(plan.id)}
                           disabled={plan.exercises.length === 0}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:bg-slate-200 dark:disabled:bg-[#1E2724] disabled:text-slate-400 dark:disabled:text-slate-500 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[44px] kaizen-glow-cta transition-all"
+                          className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:bg-slate-200 dark:disabled:bg-[#1E2724] disabled:text-slate-400 dark:disabled:text-slate-500 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[40px] kaizen-glow-cta transition-all"
                         >
-                          <Play className="h-4 w-4 fill-current" />
+                          <Play className="h-4 w-4 fill-current shrink-0" />
                           Start
                         </button>
                         <button
                           type="button"
                           onClick={() => onEditPlan(plan.id)}
                           aria-label={`Edit ${plan.name}`}
-                          className="h-11 w-11 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center"
+                          className="h-10 w-10 shrink-0 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center"
                         >
                           <Edit3 className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
+                          onClick={() => setShareModal({ mode: 'export', plan })}
+                          aria-label={`Export ${plan.name}`}
+                          title="Export plan"
+                          className="h-10 w-10 shrink-0 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:border-emerald-400/60 text-slate-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-emerald-300 flex items-center justify-center"
+                        >
+                          <Share2 className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => duplicatePlan(plan.id)}
                           aria-label={`Duplicate ${plan.name}`}
-                          className="h-11 w-11 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center"
+                          className="h-10 w-10 shrink-0 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center"
                         >
                           <Copy className="h-4 w-4" />
                         </button>
@@ -875,7 +901,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
                           type="button"
                           onClick={() => setConfirmDeleteId(plan.id)}
                           aria-label={`Delete ${plan.name}`}
-                          className="h-11 w-11 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:border-rose-300 dark:hover:border-rose-500/40 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center"
+                          className="h-10 w-10 shrink-0 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:border-rose-300 dark:hover:border-rose-500/40 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1618,6 +1644,27 @@ export const PlansPage: React.FC<PlansPageProps> = ({
         primaryMuscles={zoomTarget?.primaryMuscles ?? []}
         secondaryMuscles={zoomTarget?.secondaryMuscles ?? []}
       />
+      {shareModal && (
+        <PlanShareModal
+          mode={shareModal.mode}
+          plan={shareModal.mode === 'export' ? shareModal.plan : null}
+          exercises={exercises}
+          existingPlans={plans}
+          onClose={() => setShareModal(null)}
+          onImported={(importedPlan, newCustomExercises) => {
+            const res = importSharedPlan(importedPlan, newCustomExercises);
+            if (res.ok) {
+              const exNote =
+                res.addedExercisesCount && res.addedExercisesCount > 0
+                  ? ` (+${res.addedExercisesCount} custom exercise${res.addedExercisesCount === 1 ? '' : 's'})`
+                  : '';
+              showToast(`Imported "${res.planName}"${exNote}.`);
+            } else {
+              showToast(res.error ?? 'Could not import plan.');
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

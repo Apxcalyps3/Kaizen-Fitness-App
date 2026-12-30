@@ -652,6 +652,15 @@ export interface FitnessContextValue {
   togglePlanActive: (id: string) => void;
   deletePlan: (id: string) => void;
   duplicatePlan: (id: string) => WorkoutPlan | undefined;
+  importSharedPlan: (
+    plan: WorkoutPlan,
+    customExercises: Exercise[]
+  ) => {
+    ok: boolean;
+    planName?: string;
+    addedExercisesCount?: number;
+    error?: string;
+  };
   createRoutine: (input: { name: string; description?: string; planIds: string[] }) => WorkoutRoutine;
   updateRoutine: (id: string, input: { name: string; description?: string; planIds: string[] }) => void;
   deleteRoutine: (id: string) => void;
@@ -1013,6 +1022,46 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
     });
   }, []);
+
+  const importSharedPlan = useCallback(
+    (
+      plan: WorkoutPlan,
+      customExercises: Exercise[]
+    ): {
+      ok: boolean;
+      planName?: string;
+      addedExercisesCount?: number;
+      error?: string;
+    } => {
+      if (!plan?.name?.trim() || !Array.isArray(plan.exercises) || plan.exercises.length === 0) {
+        return { ok: false, error: 'Plan must have a name and at least one exercise.' };
+      }
+
+      let addedExercisesCount = 0;
+      setState((prev) => {
+        const existingIds = new Set(prev.exercises.map((e) => e.id));
+        const newExercises = customExercises.filter(
+          (ex) => ex && ex.id && !existingIds.has(ex.id)
+        );
+        addedExercisesCount = newExercises.length;
+        return {
+          ...prev,
+          exercises:
+            newExercises.length > 0
+              ? [...prev.exercises, ...newExercises]
+              : prev.exercises,
+          plans: [...prev.plans, plan],
+        };
+      });
+
+      return {
+        ok: true,
+        planName: plan.name,
+        addedExercisesCount,
+      };
+    },
+    []
+  );
 
   const duplicatePlan = useCallback(
     (id: string): WorkoutPlan | undefined => {
@@ -2511,6 +2560,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       togglePlanActive,
       deletePlan,
       duplicatePlan,
+      importSharedPlan,
       createRoutine,
       updateRoutine,
       deleteRoutine,
@@ -2586,6 +2636,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       togglePlanActive,
       deletePlan,
       duplicatePlan,
+      importSharedPlan,
       createRoutine,
       updateRoutine,
       deleteRoutine,

@@ -1,6 +1,6 @@
 # 改善 Kaizen — Offline-First Fitness, Nutrition & Outdoor Training
 
-**Kaizen** (`v1.6.0`) is a mobile-first, 100% offline-first fitness, nutrition, and outdoor training tracker for **Android** and **Web**, designed in a calm matte greenscale **Light & Dark** UI. Built with **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, **Leaflet**, and **Capacitor**.
+**Kaizen** (`v1.6.1`) is a mobile-first, 100% offline-first fitness, nutrition, and outdoor training tracker for **Android** and **Web**, designed in a calm matte greenscale **Light & Dark** UI. Built with **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, **Leaflet**, and **Capacitor**.
 
 > Continuous daily improvement — no account, no cloud lock-in, works completely offline.
 
@@ -8,7 +8,7 @@
 
 ## Features
 
-- **Plans, Routines & Smart Generator:** Group individual workout plans into **Routines** to activate or pause entire training splits in one tap. Edit or rename plans inline, follow research-backed multi-week **Programs**, or use the equipment-aware **Smart Generator** to build plans tailored to what you own.
+- **Plans, Routines, Sharing & Smart Generator:** Group individual workout plans into **Routines** to activate or pause entire training splits in one tap. Edit or rename plans inline, **Import & Export** individual plans as portable `.json` files (bundling custom exercises), follow research-backed multi-week **Programs**, or use the equipment-aware **Smart Generator** to build plans tailored to what you own.
 - **Readiness Gate & Daily Dashboard:** Get a daily readiness assessment driven by sleep, recovery vitals, and protein intake, alongside a weekly session progress ring, activity calendar, streak tracking, and switchable `12-Hour` / `24-Hour` clock format.
 - **Active Workout (Checklist & Guided Mode):** Train in flexible **Checklist** mode or hands-free **Guided** mode with **Voice Coach**. Supports `1× Total` / `2× Per Hand` weight modes, `+Strap` weight, `L/R` unilateral reps, Skip/Undo, automatic **Rest Countdown Timer** with sound & Android haptic feedback, and a quick **Music Bar** launcher.
 - **Curated Exercise Library (196 Built-In + Custom):** Bundled form GIFs, 3-step form cues, common mistakes, difficulty/equipment/training-style filters, custom exercise creation, and interactive **Target Muscle Visuals** with a zoom viewer (`100%` / `140%` / `180%`).
