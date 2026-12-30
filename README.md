@@ -1,15 +1,30 @@
-# Kaizen — Fitness & Workout Planner
+# 改善 Kaizen — Offline-First Fitness, Nutrition & Outdoor Training
 
-**Kaizen** is a mobile-first, 100% offline-capable fitness and workout planner built with **React**, **TypeScript**, **Vite**, **Tailwind CSS v4**, and **Capacitor** for Android.
+**Kaizen** (`v1.6.0`) is a mobile-first, 100% offline-first fitness, nutrition, and outdoor training tracker for **Android** and **Web**, designed in a calm matte greenscale **Light & Dark** UI. Built with **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, **Leaflet**, and **Capacitor**.
+
+> Continuous daily improvement — no account, no cloud lock-in, works completely offline.
+
+---
 
 ## Features
 
-- **Workout Plan Builder:** Create, edit, duplicate, and delete custom workout plans with scheduled days (`Mon`–`Sun`).
-- **Sets, Reps, Weight & Rest Controls:** Configure uniform sets (stepper + numeric input), reps/ranges/timed holds (e.g. `10`, `8-12`, `45s`), optional target weight (`kg`/`lbs`), rest timer presets (`30s`, `60s`, `90s`, `120s`), and reorder exercises up or down.
-- **Exercise Library (44 Built-In + Custom):** Search and filter exercises by muscle group (`Chest`, `Back`, `Legs`, `Shoulders`, `Arms`, `Core`, `Cardio`) and equipment, view brief form tips, and add custom exercises.
-- **Active Workout Runner:** Launch any plan to track live elapsed time, edit actual reps/weight per set, check off completed sets, and trigger an automatic **Rest Countdown Timer** (`+15s` / `Skip`) with optional sound & Android haptic feedback.
-- **Workout History:** Review completed sessions with date, duration, completed sets, and expandable exercise breakdowns.
-- **Offline Storage & Backup:** Stored locally on-device via `localStorage` with **JSON Export / Import** in Settings (no account or server required).
+- **Plans, Routines & Smart Generator:** Group individual workout plans into **Routines** to activate or pause entire training splits in one tap. Edit or rename plans inline, follow research-backed multi-week **Programs**, or use the equipment-aware **Smart Generator** to build plans tailored to what you own.
+- **Readiness Gate & Daily Dashboard:** Get a daily readiness assessment driven by sleep, recovery vitals, and protein intake, alongside a weekly session progress ring, activity calendar, streak tracking, and switchable `12-Hour` / `24-Hour` clock format.
+- **Active Workout (Checklist & Guided Mode):** Train in flexible **Checklist** mode or hands-free **Guided** mode with **Voice Coach**. Supports `1× Total` / `2× Per Hand` weight modes, `+Strap` weight, `L/R` unilateral reps, Skip/Undo, automatic **Rest Countdown Timer** with sound & Android haptic feedback, and a quick **Music Bar** launcher.
+- **Curated Exercise Library (196 Built-In + Custom):** Bundled form GIFs, 3-step form cues, common mistakes, difficulty/equipment/training-style filters, custom exercise creation, and interactive **Target Muscle Visuals** with a zoom viewer (`100%` / `140%` / `180%`).
+- **Body, Steps & Live GPS Outdoor Tracker:** Track daily steps with an editable weekly/monthly **Step Calendar**, record outdoor/cycling sessions with live **Leaflet** GPS route maps, review saved route previews and Google Maps links, and export **GPX / TCX** files for Strava, Garmin Connect, Komoot, AllTrails, or Intervals.icu.
+- **Health Vitals & Offline Nutrition:** Track birthdate (auto age), height, auto-calculated **BMI / BMR / TDEE**, and timestamped weight, sleep, heart rate, HRV, and blood pressure logs with trend charts. Log meals from a scrollable offline food catalog with macro filters, pinned favorites, online search when connected, and a 14-day **Calorie Trend** chart.
+- **Android Health Connect & Integrations:** Sync steps, workouts, weight, nutrition, sleep, heart rate, HRV, and blood pressure through **Android Health Connect**, and import historical workout logs offline via **Strong / Hevy CSV** import.
+- **Privacy, Backups & In-App Updates:** All data stays locally on-device (`localStorage`) with **Automatic Local Backup** (Daily/Weekly snapshots), **JSON Export / Import**, local Android workout reminders, and an in-app **Check for Updates** checker backed by **GitHub Releases** (1-tap APK download, cached check timestamp, passive 24h update indicator dot, and clean offline fallback).
+
+---
+
+## Tech Stack
+
+- **UI & State:** React 19, TypeScript, Tailwind CSS v4, Lucide Icons
+- **Build & Test:** Vite 8, Vitest, Testing Library
+- **Maps & Routes:** Leaflet (live GPS outdoor tracker + GPX/TCX export)
+- **Mobile Runtime:** Capacitor 9 (`@capacitor/android`, `app`, `geolocation`, `haptics`, `local-notifications`, `status-bar`)
 
 ---
 
@@ -35,7 +50,14 @@ npm run build
 
 ---
 
-## Get the Android `.apk` via GitHub Actions (Cloud Build)
+## Get the Android `.apk`
+
+### Option 1: GitHub Releases (Recommended)
+
+- Download the latest signed/built APK directly from the repository's **Releases** page, **or**
+- Inside the app, open **About & Help → About** (or **Settings → App Updates**) and tap **Check for Updates** for a 1-tap APK download when a newer release is available.
+
+### Option 2: GitHub Actions (Cloud Build)
 
 Every push to `main` automatically runs [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) to test, build, sync Capacitor, and compile `app-debug.apk`.
 
