@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   ChevronDown,
   ChevronUp,
+  Download,
   Edit3,
   Globe,
   Plus,
@@ -37,6 +38,7 @@ import {
   TRAINING_STYLES,
 } from '../types/workout';
 import { computeExerciseStats, findSimilarExercises } from '../utils/exerciseStats';
+import { exportExerciseLibraryToJson } from '../utils/planShare';
 
 function matchesStyleFilter(
   ex: Exercise,
@@ -292,21 +294,42 @@ export const ExercisesPage: React.FC = () => {
     setAddToPlanExercise(null);
   };
 
+  const handleExportLibrary = () => {
+    const res = exportExerciseLibraryToJson(exercises);
+    const blob = new Blob([res.json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = res.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${res.totalCount} exercises (${res.filename}).`);
+  };
+
   return (
     <div className="space-y-3.5">
       {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white truncate">
             Exercise Library
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
             {filtered.length === exercises.length
               ? `${exercises.length} exercises with demos, PRs & guides`
               : `Showing ${filtered.length} of ${exercises.length} exercises`}
           </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportLibrary}
+            aria-label="Export exercise library"
+            title="Export exercise library (.json)"
+            className="h-[42px] w-[42px] rounded-full bg-white dark:bg-[#151B19] hover:bg-emerald-50 dark:hover:bg-emerald-500/15 border border-slate-200 dark:border-white/[0.1] text-emerald-800 dark:text-emerald-300 flex items-center justify-center shrink-0 transition-colors"
+          >
+            <Download className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={() => {

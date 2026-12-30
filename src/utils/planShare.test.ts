@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Exercise, WorkoutPlan } from '../types/workout';
 import {
+  EXERCISE_LIBRARY_TYPE,
   SHARED_PLAN_SCHEMA_VERSION,
   SHARED_PLAN_TYPE,
   buildImportPlanTemplate,
   buildPlanExportFilename,
+  exportExerciseLibraryToJson,
   exportPlanToJson,
   parseImportedPlanJson,
 } from './planShare';
@@ -195,5 +197,20 @@ describe('planShare', () => {
     expect(parsed.plan.exercises).toHaveLength(2);
     expect(parsed.newCustomExercises).toHaveLength(1);
     expect(parsed.plan.exercises[0].exerciseId).toBe('ex-bench-press');
+  });
+
+  it('exports the exercise library sorted by muscle group then name with counts', () => {
+    const res = exportExerciseLibraryToJson([customEx, builtInEx]);
+    expect(res.filename).toBe('kaizen-exercise-library.json');
+    expect(res.payload.type).toBe(EXERCISE_LIBRARY_TYPE);
+    expect(res.payload.schemaVersion).toBe(SHARED_PLAN_SCHEMA_VERSION);
+    expect(res.totalCount).toBe(2);
+    expect(res.customCount).toBe(1);
+    expect(res.payload.exercises.map((e) => e.id)).toEqual([
+      'ex-bench',
+      'ex-custom-1',
+    ]);
+    expect(res.payload.exercises[0].isCustom).toBe(false);
+    expect(res.payload.exercises[1].isCustom).toBe(true);
   });
 });

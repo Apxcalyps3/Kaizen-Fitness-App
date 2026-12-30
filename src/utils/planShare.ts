@@ -9,6 +9,78 @@ import { generateId } from './feedback';
 
 export const SHARED_PLAN_TYPE = 'kaizen-plan';
 export const SHARED_PLAN_SCHEMA_VERSION = 1;
+export const EXERCISE_LIBRARY_TYPE = 'kaizen-exercise-library';
+
+export interface ExportedExerciseSummary {
+  id: string;
+  name: string;
+  muscleGroup: Exercise['muscleGroup'];
+  equipment: Exercise['equipment'];
+  trainingStyle: Exercise['trainingStyle'];
+  difficulty: Exercise['difficulty'];
+  primaryMuscles: Exercise['primaryMuscles'];
+  secondaryMuscles?: Exercise['secondaryMuscles'];
+  isCustom: boolean;
+}
+
+export interface ExerciseLibraryExportPayload {
+  type: typeof EXERCISE_LIBRARY_TYPE;
+  schemaVersion: typeof SHARED_PLAN_SCHEMA_VERSION;
+  exportedAt: string;
+  totalCount: number;
+  customCount: number;
+  exercises: ExportedExerciseSummary[];
+}
+
+export interface ExportExerciseLibraryResult {
+  payload: ExerciseLibraryExportPayload;
+  json: string;
+  filename: string;
+  totalCount: number;
+  customCount: number;
+}
+
+export function exportExerciseLibraryToJson(
+  exercises: Exercise[]
+): ExportExerciseLibraryResult {
+  const sorted = [...exercises].sort((a, b) => {
+    const groupCmp = a.muscleGroup.localeCompare(b.muscleGroup);
+    if (groupCmp !== 0) return groupCmp;
+    return a.name.localeCompare(b.name);
+  });
+
+  const summaries: ExportedExerciseSummary[] = sorted.map((ex) => ({
+    id: ex.id,
+    name: ex.name,
+    muscleGroup: ex.muscleGroup,
+    equipment: ex.equipment,
+    trainingStyle: ex.trainingStyle,
+    difficulty: ex.difficulty,
+    primaryMuscles: Array.isArray(ex.primaryMuscles) ? [...ex.primaryMuscles] : [],
+    secondaryMuscles: Array.isArray(ex.secondaryMuscles)
+      ? [...ex.secondaryMuscles]
+      : undefined,
+    isCustom: Boolean(ex.isCustom),
+  }));
+
+  const customCount = summaries.filter((ex) => ex.isCustom).length;
+  const payload: ExerciseLibraryExportPayload = {
+    type: EXERCISE_LIBRARY_TYPE,
+    schemaVersion: SHARED_PLAN_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    totalCount: summaries.length,
+    customCount,
+    exercises: summaries,
+  };
+
+  return {
+    payload,
+    json: JSON.stringify(payload, null, 2),
+    filename: 'kaizen-exercise-library.json',
+    totalCount: summaries.length,
+    customCount,
+  };
+}
 
 export interface SharedPlanPayload {
   type: typeof SHARED_PLAN_TYPE;
