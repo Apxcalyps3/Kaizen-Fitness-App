@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
-import { isNativeApp } from '../utils/pwa';
+import { applyPendingSwUpdate, isNativeApp } from '../utils/pwa';
 
 export const PwaUpdateBanner: React.FC = () => {
   const [needRefresh, setNeedRefresh] = useState(false);
@@ -9,6 +9,8 @@ export const PwaUpdateBanner: React.FC = () => {
   const updateSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(
     null
   );
+  const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     // Never register a service worker inside the native Capacitor WebView.
@@ -22,23 +24,34 @@ export const PwaUpdateBanner: React.FC = () => {
       onNeedRefresh() {
         setNeedRefresh(true);
       },
+      onRegisteredSW(_swUrl: string, registration?: ServiceWorkerRegistration) {
+        if (registration) {
+          registrationRef.current = registration;
+        }
+      },
       onRegisterError(error: unknown) {
         console.warn('[PWA] Service worker registration failed:', error);
       },
     });
     updateSwRef.current = updateSW;
+
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
   }, []);
 
   if (!needRefresh || isNativeApp()) return null;
 
   const handleRefresh = () => {
+    if (updating) return;
     setUpdating(true);
-    const fn = updateSwRef.current;
-    if (fn) {
-      void fn(true);
-    } else if (typeof window !== 'undefined') {
-      window.location.reload();
-    }
+    void applyPendingSwUpdate({
+      updateSW: updateSwRef.current,
+      registration: registrationRef.current,
+    }).then((cleanup) => {
+      cleanupRef.current = cleanup;
+    });
   };
 
   return (

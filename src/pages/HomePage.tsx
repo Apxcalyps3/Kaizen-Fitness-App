@@ -365,9 +365,17 @@ export const HomePage: React.FC<HomePageProps> = ({
     selectedSummary.stepTarget > 0
       ? Math.min(100, (selectedSummary.steps / selectedSummary.stepTarget) * 100)
       : 0;
-  const caloriePct =
+  const displayCalorieTarget =
+    Number.isFinite(selectedSummary.calorieTarget) &&
     selectedSummary.calorieTarget > 0
-      ? Math.min(100, (selectedSummary.calories / selectedSummary.calorieTarget) * 100)
+      ? selectedSummary.calorieTarget
+      : Number.isFinite(bodyProfile.dailyCalorieTarget) &&
+          bodyProfile.dailyCalorieTarget > 0
+        ? Math.round(bodyProfile.dailyCalorieTarget)
+        : 2400;
+  const caloriePct =
+    displayCalorieTarget > 0
+      ? Math.min(100, (selectedSummary.calories / displayCalorieTarget) * 100)
       : 0;
 
   const selectedDayTitle = formatDisplayDate(selectedDate);
@@ -728,6 +736,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 type="button"
                 aria-label={formatAccessibleDate(cell.dateKey)}
                 aria-pressed={isSelected}
+                data-out-of-month={!cell.inCurrentMonth ? 'true' : undefined}
                 onClick={() => handleSelectDate(cell.dateKey)}
                 className={`flex flex-col items-center justify-center py-0.5 rounded-2xl transition-colors hover:bg-slate-100/70 dark:hover:bg-white/[0.04] ${
                   !cell.inCurrentMonth && !isSelected ? 'opacity-35' : ''
@@ -739,19 +748,19 @@ export const HomePage: React.FC<HomePageProps> = ({
                   } rounded-full flex items-center justify-center text-xs tabular-nums transition-all ${
                     isSelected
                       ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink font-extrabold shadow-xs'
-                      : summary.hasWorkout
-                        ? `bg-emerald-100 dark:bg-emerald-500/20 border-2 border-emerald-700 dark:border-emerald-400 text-emerald-950 dark:text-emerald-200 font-bold ${
-                            isToday ? 'ring-2 ring-emerald-500/45 ring-offset-1 ring-offset-white dark:ring-offset-kaizen-surface' : ''
-                          }`
-                        : hasPendingScheduled
-                          ? `border border-emerald-600/70 dark:border-emerald-500/50 text-slate-800 dark:text-slate-100 font-semibold ${
-                              isToday ? 'ring-2 ring-emerald-500/45' : ''
+                      : !cell.inCurrentMonth
+                        ? 'text-slate-400 dark:text-slate-600 font-normal'
+                        : summary.hasWorkout
+                          ? `bg-emerald-100 dark:bg-emerald-500/20 border-2 border-emerald-700 dark:border-emerald-400 text-emerald-950 dark:text-emerald-200 font-bold ${
+                              isToday ? 'ring-2 ring-emerald-500/45 ring-offset-1 ring-offset-white dark:ring-offset-kaizen-surface' : ''
                             }`
-                          : isToday
-                            ? 'bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-400 dark:border-emerald-400/50 text-emerald-900 dark:text-emerald-200 font-bold'
-                            : cell.inCurrentMonth
-                              ? 'text-slate-700 dark:text-slate-300 font-medium'
-                              : 'text-slate-400 dark:text-slate-600 font-normal'
+                          : hasPendingScheduled
+                            ? `border border-emerald-600/70 dark:border-emerald-500/50 text-slate-800 dark:text-slate-100 font-semibold ${
+                                isToday ? 'ring-2 ring-emerald-500/45' : ''
+                              }`
+                            : isToday
+                              ? 'bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-400 dark:border-emerald-400/50 text-emerald-900 dark:text-emerald-200 font-bold'
+                              : 'text-slate-700 dark:text-slate-300 font-medium'
                   }`}
                 >
                   {summary.hasWorkout && !isSelected && calendarView === 'week' ? (
@@ -1209,7 +1218,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   {selectedSummary.calories.toLocaleString()}
                 </div>
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
-                  {selectedSummary.protein}g P · / {selectedSummary.calorieTarget.toLocaleString()} kcal
+                  {selectedSummary.protein}g P · / {displayCalorieTarget.toLocaleString()} kcal
                 </div>
               </div>
             </button>

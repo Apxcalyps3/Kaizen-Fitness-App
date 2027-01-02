@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACHIEVEMENTS, detectNewPRs } from '../data/achievements';
-import { FitnessProvider } from '../store/useFitnessStore';
+import { STORAGE_KEY, FitnessProvider } from '../store/useFitnessStore';
 import { HomePage } from '../pages/HomePage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { ActiveWorkoutPage } from '../pages/ActiveWorkoutPage';
@@ -97,8 +97,8 @@ describe('live audit fixes', () => {
     ).toBe(1);
   });
 
-  it('displays active daily calorie target on HomePage Calories tile', () => {
-    render(
+  it('displays active daily calorie target on HomePage Calories tile even when stored target is 0', () => {
+    const { unmount } = render(
       <FitnessProvider>
         <HomePage
           onStartWorkout={vi.fn()}
@@ -112,6 +112,59 @@ describe('live audit fixes', () => {
     );
 
     expect(screen.getByText(/0g P · \/ 2,400 kcal/i)).toBeInTheDocument();
+    unmount();
+
+    // Corrupt/zero dailyCalorieTarget in storage should still fall back to 2,400 kcal
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        exercises: [],
+        plans: [],
+        logs: [],
+        settings: { weightUnit: 'kg', defaultRestSeconds: 90, theme: 'dark' },
+        bodyProfile: { dailyCalorieTarget: 0, dailyProteinTarget: 150 },
+      })
+    );
+    render(
+      <FitnessProvider>
+        <HomePage
+          onStartWorkout={vi.fn()}
+          onStartProgramDay={vi.fn()}
+          onOpenProgram={vi.fn()}
+          onOpenPlans={vi.fn()}
+          onOpenBody={vi.fn()}
+          onOpenHistory={vi.fn()}
+        />
+      </FitnessProvider>
+    );
+    expect(screen.getByText(/0g P · \/ 2,400 kcal/i)).toBeInTheDocument();
+  });
+
+  it('dims out-of-month dates in HomePage Month view even when plans are scheduled', () => {
+    const { container } = render(
+      <FitnessProvider>
+        <HomePage
+          onStartWorkout={vi.fn()}
+          onStartProgramDay={vi.fn()}
+          onOpenProgram={vi.fn()}
+          onOpenPlans={vi.fn()}
+          onOpenBody={vi.fn()}
+          onOpenHistory={vi.fn()}
+        />
+      </FitnessProvider>
+    );
+
+    // Toggle Week -> Month view
+    const toggle = screen.getByRole('button', { name: /month/i });
+    fireEvent.click(toggle);
+
+    const outOfMonthCells = container.querySelectorAll('[data-out-of-month="true"]');
+    expect(outOfMonthCells.length).toBeGreaterThan(0);
+    for (const cell of outOfMonthCells) {
+      expect(cell).toHaveClass('opacity-35');
+      const innerSpan = cell.querySelector('span');
+      expect(innerSpan?.className).toContain('text-slate-400');
+    }
   });
 
   it('shows "Android Only" badge and disables Health Connect controls on web/PWA', () => {

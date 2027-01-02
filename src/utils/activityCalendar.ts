@@ -231,7 +231,11 @@ export function buildActivityCalendarIndex(
   }
 
   const stepTarget = source.bodyProfile.dailyStepTarget;
-  const calorieTarget = source.bodyProfile.dailyCalorieTarget;
+  const rawCalTarget = source.bodyProfile.dailyCalorieTarget;
+  const calorieTarget =
+    Number.isFinite(rawCalTarget) && rawCalTarget > 0
+      ? Math.round(rawCalTarget)
+      : 2400;
   const proteinTarget = source.bodyProfile.dailyProteinTarget;
 
   const getDaySummary = (dateKey: string): DayActivitySummary => {

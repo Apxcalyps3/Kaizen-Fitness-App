@@ -94,3 +94,81 @@ export function getPlatformDiagnosticLabel(): string {
   }
   return 'web';
 }
+
+export interface ApplySwUpdateOptions {
+  updateSW?: ((reloadPage?: boolean) => Promise<void>) | null;
+  registration?: ServiceWorkerRegistration | null;
+  onReload?: () => void;
+  fallbackMs?: number;
+}
+
+/**
+ * Activates a waiting Service Worker (via Workbox's updateSW and direct
+ * SKIP_WAITING postMessage fallback) and guarantees a single page reload.
+ */
+export async function applyPendingSwUpdate({
+  updateSW,
+  registration,
+  onReload = () => window.location.reload(),
+  fallbackMs = 1500,
+}: ApplySwUpdateOptions): Promise<() => void> {
+  let reloaded = false;
+  let fallbackTimer: number | null = null;
+  const swContainer =
+    typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+      ? navigator.serviceWorker
+      : undefined;
+
+  const cleanup = () => {
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    if (swContainer && typeof swContainer.removeEventListener === 'function') {
+      swContainer.removeEventListener('controllerchange', handleControllerChange);
+    }
+  };
+
+  const reloadOnce = () => {
+    if (reloaded) return;
+    reloaded = true;
+    cleanup();
+    onReload();
+  };
+
+  function handleControllerChange() {
+    reloadOnce();
+  }
+
+  if (swContainer && typeof swContainer.addEventListener === 'function') {
+    swContainer.addEventListener('controllerchange', handleControllerChange);
+  }
+
+  if (typeof window !== 'undefined') {
+    fallbackTimer = window.setTimeout(reloadOnce, fallbackMs);
+  }
+
+  if (updateSW) {
+    try {
+      await updateSW(true);
+    } catch {
+      // Fallback below handles waiting worker directly
+    }
+  }
+
+  // Directly send SKIP_WAITING in case workbox-window missed the waiting worker
+  try {
+    const reg =
+      registration ??
+      (swContainer && typeof swContainer.getRegistration === 'function'
+        ? await swContainer.getRegistration()
+        : null);
+    if (reg?.waiting) {
+      reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    }
+  } catch {
+    // Ignore registration lookup errors; fallback timer reloads cleanly
+  }
+
+  return cleanup;
+}
