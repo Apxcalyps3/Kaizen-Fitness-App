@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dumbbell, Maximize2, X } from 'lucide-react';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 
 // Shift coral/red muscle highlights in the monochrome GIFs to deep emerald green
 // while keeping white backgrounds and grayscale bodies neutral.
@@ -23,6 +24,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
 }) => {
   const resolvedSize = size ?? (compact ? 'compact' : 'default');
   const isThumbnail = resolvedSize === 'thumbnail';
+  const resolvedSrc = resolvePublicAssetUrl(src);
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
   const [enlarged, setEnlarged] = useState(false);
@@ -30,7 +32,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
   useEffect(() => {
     setLoaded(false);
     setErrored(false);
-  }, [src]);
+  }, [resolvedSrc]);
 
   useEffect(() => {
     if (!enlarged) return;
@@ -41,7 +43,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [enlarged]);
 
-  const showFallback = !src || errored;
+  const showFallback = !resolvedSrc || errored;
 
   const containerSizeClass = isThumbnail
     ? 'h-16 w-16 shrink-0'
@@ -101,7 +103,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
               />
             )}
             <img
-              src={src}
+              src={resolvedSrc}
               alt={`${alt} form demonstration`}
               loading="lazy"
               decoding="async"
@@ -169,7 +171,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
               </div>
               <div className="bg-white p-4 flex items-center justify-center min-h-[260px]">
                 <img
-                  src={src}
+                  src={resolvedSrc}
                   alt={`${alt} form demonstration enlarged`}
                   style={{ filter: GIF_EMERALD_FILTER }}
                   className="w-full max-w-[280px] aspect-square object-contain"

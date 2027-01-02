@@ -59,6 +59,7 @@ import {
   formatLastChecked,
   getCachedUpdateCheck,
 } from '../utils/appUpdater';
+import { isNativeApp } from '../utils/pwa';
 
 interface IntegrationAppDef {
   id: string;
@@ -1737,6 +1738,17 @@ export const SettingsPage: React.FC = () => {
 
       {/* App Updates */}
       <div className="bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.07] rounded-3xl p-4 space-y-3 shadow-xs">
+        {!isNativeApp() ? (
+          <div className="space-y-1">
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              App Updates
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Web &amp; iOS PWA builds update automatically in the background. When a new version is ready, tap <span className="font-semibold text-emerald-800 dark:text-emerald-300">Refresh</span> on the update banner.
+            </p>
+          </div>
+        ) : (
+        <>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -1824,6 +1836,8 @@ export const SettingsPage: React.FC = () => {
               </span>
             </div>
           )}
+        </>
+        )}
       </div>
 
       {/* Reset */}

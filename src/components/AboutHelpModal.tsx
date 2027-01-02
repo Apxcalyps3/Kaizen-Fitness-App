@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Capacitor } from '@capacitor/core';
 import {
   Activity,
   BookOpen,
@@ -29,6 +28,7 @@ import {
   formatLastChecked,
   getCachedUpdateCheck,
 } from '../utils/appUpdater';
+import { getPlatformDiagnosticLabel, isNativeApp } from '../utils/pwa';
 import {
   GITHUB_ISSUES_URL,
   type IssueCategory,
@@ -145,7 +145,8 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
     }
   };
 
-  const platform = Capacitor.getPlatform();
+  const isNative = isNativeApp();
+  const platform = getPlatformDiagnosticLabel();
   const themeLabel = settings.theme === 'dark' ? 'Dark' : 'Light';
   const viewportLabel =
     typeof window !== 'undefined'
@@ -364,6 +365,17 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
               </div>
 
               <div className="rounded-2xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] p-3.5 space-y-2.5">
+                {!isNative ? (
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      App Updates
+                    </div>
+                    <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                      This web app updates automatically in the background. When a new version is ready, tap <span className="font-semibold text-emerald-800 dark:text-emerald-300">Refresh</span> on the update banner.
+                    </p>
+                  </div>
+                ) : (
+                <>
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-slate-900 dark:text-white">
@@ -453,6 +465,8 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
                       </span>
                     </div>
                   )}
+                </>
+                )}
               </div>
             </>
           )}

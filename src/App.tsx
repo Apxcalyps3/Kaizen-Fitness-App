@@ -3,7 +3,9 @@ import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { HelpCircle, Settings, Trophy } from 'lucide-react';
 import { AchievementsModal } from './components/AchievementsModal';
+import { IosInstallBanner } from './components/IosInstallBanner';
 import { Layout, type NavTab } from './components/Layout';
+import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import { HomePage } from './pages/HomePage';
 import { PlansPage } from './pages/PlansPage';
 import { FitnessProvider, useFitnessStore } from './store/useFitnessStore';
@@ -13,6 +15,7 @@ import {
   runPassiveUpdateCheckIfDue,
 } from './utils/appUpdater';
 import { syncScheduledReminders } from './utils/notifications';
+import { isNativeApp, requestPersistentStorage } from './utils/pwa';
 
 const AboutHelpModal = lazy(() =>
   import('./components/AboutHelpModal').then((m) => ({ default: m.AboutHelpModal }))
@@ -63,8 +66,9 @@ const KaizenApp: React.FC = () => {
   const [screen, setScreen] = useState<Screen>({ mode: 'tab', tab: 'home' });
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [aboutHelpOpen, setAboutHelpOpen] = useState(false);
+  const isNative = isNativeApp();
   const [hasUpdateAvailable, setHasUpdateAvailable] = useState(
-    () => getCachedUpdateCheck()?.status === 'update_available'
+    () => isNative && getCachedUpdateCheck()?.status === 'update_available'
   );
   const lastTabRef = useRef<NavTab>('home');
   const [historyExpandedLogId, setHistoryExpandedLogId] = useState<string | null>(null);
@@ -78,7 +82,12 @@ const KaizenApp: React.FC = () => {
     }
   }, [screen]);
 
-  // Sync theme class on <html>, browser theme-color, and Android status bar
+  // Request persistent storage on startup so iOS Safari / browsers preserve workout logs
+  useEffect(() => {
+    void requestPersistentStorage();
+  }, []);
+
+  // Sync theme class on <html>, browser theme-color, and native status bar
   useEffect(() => {
     const isDark = settings.theme === 'dark';
     document.documentElement.classList.toggle('dark', isDark);
@@ -88,16 +97,18 @@ const KaizenApp: React.FC = () => {
       metaTheme.setAttribute('content', isDark ? '#07140d' : '#f2f8f4');
     }
 
+    if (!isNative) return;
     try {
       StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
       StatusBar.setBackgroundColor({ color: isDark ? '#07140d' : '#f2f8f4' }).catch(() => {});
     } catch {
       // Running in browser
     }
-  }, [settings.theme]);
+  }, [settings.theme, isNative]);
 
-  // Throttled passive check for app updates (at most once every 24h when online)
+  // Throttled passive check for Android APK updates (skipped on web / iOS PWA)
   useEffect(() => {
+    if (!isNative) return;
     let cancelled = false;
     void runPassiveUpdateCheckIfDue().then((res) => {
       if (!cancelled && res) {
@@ -107,13 +118,15 @@ const KaizenApp: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isNative]);
 
   // Keep scheduled local reminders in sync with plans & notification settings
   useEffect(() => {
+    if (!isNative) return;
     void syncScheduledReminders(plans, settings);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    isNative,
     plans,
     settings.workoutRemindersEnabled,
     settings.workoutReminderTime,
@@ -123,6 +136,7 @@ const KaizenApp: React.FC = () => {
 
   // Handle Android hardware back button safely
   useEffect(() => {
+    if (!isNative) return;
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     try {
       CapApp.addListener('backButton', () => {
@@ -154,7 +168,7 @@ const KaizenApp: React.FC = () => {
     return () => {
       listenerHandle?.remove().catch(() => {});
     };
-  }, []);
+  }, [isNative]);
 
   const activeTab: NavTab | null = screen.mode === 'tab' ? screen.tab : null;
 
@@ -348,6 +362,12 @@ const KaizenApp: React.FC = () => {
           />
         )}
       </Suspense>
+      {!isNative && (
+        <>
+          <PwaUpdateBanner />
+          <IosInstallBanner />
+        </>
+      )}
     </Layout>
   );
 };

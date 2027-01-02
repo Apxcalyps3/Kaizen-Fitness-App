@@ -36,6 +36,24 @@ class MediaControlPlugin : Plugin() {
         }
     }
 
+    private fun isSystemMusicActive(): Boolean {
+        return try {
+            val audioManager =
+                context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    ?: return false
+            audioManager.isMusicActive
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isActivelyPlayingState(state: Int?): Boolean {
+        return state == PlaybackState.STATE_PLAYING ||
+            state == PlaybackState.STATE_BUFFERING ||
+            state == PlaybackState.STATE_FAST_FORWARDING ||
+            state == PlaybackState.STATE_REWINDING
+    }
+
     private fun getActiveController(): MediaController? {
         if (!hasNotificationListenerAccess()) return null
         return try {
@@ -44,9 +62,14 @@ class MediaControlPlugin : Plugin() {
                     ?: return null
             val controllers = manager.getActiveSessions(listenerComponent())
             if (controllers.isNullOrEmpty()) return null
-            controllers.firstOrNull {
-                it.playbackState?.state == PlaybackState.STATE_PLAYING
-            } ?: controllers.firstOrNull()
+            controllers.firstOrNull { isActivelyPlayingState(it.playbackState?.state) }
+                ?: controllers.firstOrNull { controller ->
+                    val meta = controller.metadata
+                    val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                        ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                    !title.isNullOrBlank()
+                }
+                ?: controllers.firstOrNull()
         } catch (_: SecurityException) {
             null
         } catch (_: Exception) {
@@ -74,9 +97,10 @@ class MediaControlPlugin : Plugin() {
     fun getNowPlaying(call: PluginCall) {
         val result = JSObject()
         val hasPerm = hasNotificationListenerAccess()
+        val systemPlaying = isSystemMusicActive()
         result.put("hasPermission", hasPerm)
         if (!hasPerm) {
-            result.put("isPlaying", false)
+            result.put("isPlaying", systemPlaying)
             result.put("title", "")
             result.put("artist", "")
             result.put("album", "")
@@ -87,7 +111,7 @@ class MediaControlPlugin : Plugin() {
 
         val controller = getActiveController()
         if (controller == null) {
-            result.put("isPlaying", false)
+            result.put("isPlaying", systemPlaying)
             result.put("title", "")
             result.put("artist", "")
             result.put("album", "")
@@ -98,7 +122,11 @@ class MediaControlPlugin : Plugin() {
 
         val meta = controller.metadata
         val pbState = controller.playbackState?.state
-        val isPlaying = pbState == PlaybackState.STATE_PLAYING
+        val isPlaying = if (pbState != null) {
+            isActivelyPlayingState(pbState)
+        } else {
+            systemPlaying
+        }
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
             ?: ""
@@ -135,7 +163,7 @@ class MediaControlPlugin : Plugin() {
         val controller = getActiveController()
         if (controller != null) {
             val state = controller.playbackState?.state
-            if (state == PlaybackState.STATE_PLAYING) {
+            if (isActivelyPlayingState(state)) {
                 controller.transportControls.pause()
             } else {
                 controller.transportControls.play()

@@ -16,6 +16,7 @@ import { MuscleDiagram } from './MuscleDiagram';
 import type { AddCustomExerciseInput } from '../store/useFitnessStore';
 import type { Exercise, MuscleGroup } from '../types/workout';
 import { MUSCLE_GROUPS } from '../types/workout';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import {
   fetchOnlineCatalog,
   isExerciseAlreadyAdded,
@@ -234,7 +235,7 @@ export const OnlineCatalogModal: React.FC<OnlineCatalogModalProps> = ({
                       <div className="h-14 w-14 rounded-xl bg-white border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
                         {item.mapped.formGifUrl ? (
                           <img
-                            src={item.mapped.formGifUrl}
+                            src={resolvePublicAssetUrl(item.mapped.formGifUrl)}
                             alt={`${item.mapped.name} preview`}
                             loading="lazy"
                             decoding="async"

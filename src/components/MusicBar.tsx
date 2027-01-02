@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ExternalLink,
   Music2,
@@ -14,6 +14,7 @@ import {
   type MediaCommand,
   type NowPlayingInfo,
   getNowPlaying,
+  isNativeMediaControlAvailable,
   openMusicApp,
   openNotificationAccessSettings,
   sendMediaCommand,
@@ -35,9 +36,15 @@ const INITIAL_NOW_PLAYING: NowPlayingInfo = {
 };
 
 export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus }) => {
+  const nativeAvailable = isNativeMediaControlAvailable();
   const { settings } = useFitnessStore();
-  const [nowPlaying, setNowPlaying] = useState<NowPlayingInfo>(INITIAL_NOW_PLAYING);
+  const [nowPlaying, setNowPlaying] = useState<NowPlayingInfo>(() => ({
+    ...INITIAL_NOW_PLAYING,
+    native: nativeAvailable,
+  }));
   const [toast, setToast] = useState<string | null>(null);
+  const optimisticUntilRef = useRef<number>(0);
+  const followUpTimersRef = useRef<number[]>([]);
 
   const showNotice = useCallback(
     (msg: string) => {
@@ -51,28 +58,72 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
   );
 
   const refreshNowPlaying = useCallback(async () => {
+    if (!nativeAvailable) return;
     const info = await getNowPlaying();
-    setNowPlaying(info);
-  }, []);
+    setNowPlaying((prev) => {
+      // Keep the optimistic play/pause icon briefly while the external player updates state
+      const keepOptimistic = Date.now() < optimisticUntilRef.current;
+      return {
+        ...info,
+        isPlaying: keepOptimistic ? prev.isPlaying : info.isPlaying,
+      };
+    });
+  }, [nativeAvailable]);
 
   useEffect(() => {
+    if (!nativeAvailable) return;
+
     void refreshNowPlaying();
     const id = window.setInterval(() => {
       void refreshNowPlaying();
     }, 3000);
-    return () => window.clearInterval(id);
-  }, [refreshNowPlaying]);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'hidden') return;
+      void refreshNowPlaying();
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      for (const t of followUpTimersRef.current) {
+        window.clearTimeout(t);
+      }
+      followUpTimersRef.current = [];
+    };
+  }, [nativeAvailable, refreshNowPlaying]);
+
+  // Hide the Android-only native music bar on web and iOS PWA
+  if (!nativeAvailable) return null;
+
+  const scheduleRefresh = (delayMs: number) => {
+    const t = window.setTimeout(() => {
+      void refreshNowPlaying();
+    }, delayMs);
+    followUpTimersRef.current.push(t);
+  };
 
   const handleCommand = async (command: MediaCommand) => {
+    if (command === 'playPause') {
+      optimisticUntilRef.current = Date.now() + 900;
+      setNowPlaying((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
+    }
+
     const res = await sendMediaCommand(command);
     if (!res.handled && res.message) {
+      if (command === 'playPause') {
+        optimisticUntilRef.current = 0;
+        setNowPlaying((prev) => ({ ...prev, isPlaying: !prev.isPlaying }));
+      }
       showNotice(res.message);
       return;
     }
     if (res.native) {
-      window.setTimeout(() => {
-        void refreshNowPlaying();
-      }, 350);
+      scheduleRefresh(command === 'playPause' ? 1000 : 350);
+      scheduleRefresh(command === 'playPause' ? 1800 : 900);
     }
   };
 

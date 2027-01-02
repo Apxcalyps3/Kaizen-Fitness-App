@@ -37,7 +37,7 @@ export const Layout: React.FC<LayoutProps> = ({
           className="pointer-events-none absolute inset-x-0 top-0 h-60 kaizen-ambient-glow"
         />
 
-        <header className="sticky top-0 z-30 bg-kaizen-chrome/90 dark:bg-kaizen-canvas/88 backdrop-blur-xl border-b border-slate-200/80 dark:border-emerald-400/[0.12] px-4 pt-safe pb-3">
+        <header className="sticky top-0 z-30 bg-kaizen-chrome/90 dark:bg-kaizen-canvas/88 backdrop-blur-xl border-b border-slate-200/80 dark:border-emerald-400/[0.12] px-safe pt-safe pb-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2.5">
@@ -63,7 +63,7 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
         </header>
 
-        <main className={`relative flex-1 px-4 py-4 ${hideNav ? 'pb-safe' : 'pb-24'}`}>
+        <main className={`relative flex-1 px-safe py-4 ${hideNav ? 'pb-safe' : 'pb-[calc(6rem+env(safe-area-inset-bottom))]'}`}>
           {children}
         </main>
 
