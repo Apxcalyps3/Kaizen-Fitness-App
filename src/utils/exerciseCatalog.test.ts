@@ -3,6 +3,7 @@ import {
   clearOnlineCatalogCache,
   cleanCatalogName,
   fetchOnlineCatalog,
+  isDeadLegacyOnlineCatalogGifUrl,
   isExerciseAlreadyAdded,
   mapCatalogEntry,
   OFFLINE_CATALOG_ERROR,
@@ -134,5 +135,49 @@ describe('exerciseCatalog', () => {
     const httpFail = vi.fn().mockResolvedValue({ ok: false, status: 500 });
     const res2 = await fetchOnlineCatalog(httpFail as unknown as typeof fetch);
     expect(res2).toEqual({ ok: false, error: OFFLINE_CATALOG_ERROR });
+  });
+
+  it('maps live MoveKit schema entries (image webp, array equipment/primaryMuscles, difficulty)', () => {
+    const entry: RawCatalogExercise = {
+      id: '449',
+      slug: 'close-grip-incline-push-up',
+      name: 'Incline Push-Up Close-Grip',
+      primaryMuscles: ['Chest'],
+      secondaryMuscles: ['Triceps'],
+      equipment: ['Bodyweight', 'Bench'],
+      difficulty: 'beginner',
+      description: 'An elevated close-grip push-up targeting chest and triceps.',
+      image: 'images/close-grip-incline-push-up.webp',
+      video: 'videos/close-grip-incline-push-up.mp4',
+      instructions: ['Place hands close together on a bench.', 'Lower chest with control.'],
+    };
+
+    const mapped = mapCatalogEntry(entry);
+    expect(mapped.mapped.name).toBe('Incline Push-Up Close-Grip');
+    expect(mapped.mapped.muscleGroup).toBe('Chest');
+    expect(mapped.mapped.primaryMuscles).toEqual(['chest']);
+    expect(mapped.mapped.secondaryMuscles).toEqual(['triceps']);
+    expect(mapped.mapped.difficulty).toBe('Beginner');
+    expect(mapped.mapped.formGifUrl).toBe(
+      `${ONLINE_CATALOG_GIF_BASE}images/close-grip-incline-push-up.webp`
+    );
+    expect(mapped.mapped.steps).toEqual([
+      'Place hands close together on a bench.',
+      'Lower chest with control.',
+    ]);
+  });
+
+  it('detects dead legacy ExerciseDB videos/*.gif URLs without flagging live webp images', () => {
+    expect(
+      isDeadLegacyOnlineCatalogGifUrl(
+        'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0001-2gPfomN.gif'
+      )
+    ).toBe(true);
+    expect(
+      isDeadLegacyOnlineCatalogGifUrl(
+        'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/images/close-grip-incline-push-up.webp'
+      )
+    ).toBe(false);
+    expect(isDeadLegacyOnlineCatalogGifUrl('/exercises/ex-bench-press.gif')).toBe(false);
   });
 });

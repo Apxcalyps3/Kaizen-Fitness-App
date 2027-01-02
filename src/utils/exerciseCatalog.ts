@@ -15,19 +15,38 @@ export const ONLINE_CATALOG_URL =
 export const ONLINE_CATALOG_GIF_BASE =
   'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/';
 
+const DEAD_LEGACY_CATALOG_GIF_RE =
+  /^https?:\/\/raw\.githubusercontent\.com\/hasaneyldrm\/exercises-dataset\/main\/videos\/.*\.gif$/i;
+
+/**
+ * Returns true if the URL points to the retired ExerciseDB `videos/*.gif`
+ * path that now returns HTTP 404 after the upstream MoveKit migration.
+ */
+export function isDeadLegacyOnlineCatalogGifUrl(url?: string): boolean {
+  if (!url) return false;
+  return DEAD_LEGACY_CATALOG_GIF_RE.test(url.trim());
+}
+
 export const OFFLINE_CATALOG_ERROR =
   "You're offline — use your 196 built-in exercises or + Custom.";
 
 export interface RawCatalogExercise {
   id: string;
+  slug?: string;
   name: string;
   body_part?: string;
   bodyPart?: string;
-  equipment?: string;
+  equipment?: string | string[];
   target?: string;
+  primaryMuscles?: string[];
+  primary_muscles?: string[];
   secondary_muscles?: string[];
   secondaryMuscles?: string[];
+  difficulty?: string;
+  description?: string;
   gif_url?: string;
+  image?: string;
+  video?: string;
   instructions?: { en?: string } | string[];
   instruction_steps?: { en?: string[] } | string[];
 }
@@ -294,17 +313,66 @@ function extractSteps(raw: RawCatalogExercise): string[] {
   return [];
 }
 
+function mapPrimaryMuscleToGroup(rawPrimary: string[]): MuscleGroup | null {
+  for (const raw of rawPrimary) {
+    const m = raw.toLowerCase().trim();
+    if (m.includes('chest') || m.includes('pector')) return 'Chest';
+    if (m.includes('lat') || m.includes('back') || m.includes('trap') || m.includes('rhomboid') || m.includes('spine')) return 'Back';
+    if (m.includes('quad') || m.includes('hamstring') || m.includes('glute') || m.includes('calv') || m.includes('adductor') || m.includes('abductor') || m.includes('hip')) return 'Legs';
+    if (m.includes('shoulder') || m.includes('delt') || m.includes('neck')) return 'Shoulders';
+    if (m.includes('bicep') || m.includes('tricep') || m.includes('forearm') || m.includes('brachialis')) return 'Arms';
+    if (m.includes('ab') || m.includes('oblique') || m.includes('core') || m.includes('serratus')) return 'Core';
+    if (m.includes('cardio')) return 'Cardio';
+  }
+  return null;
+}
+
+function normalizeRawEquipment(rawEq?: string | string[]): string {
+  if (!rawEq) return '';
+  if (typeof rawEq === 'string') return rawEq;
+  const cleaned = rawEq.map((e) => e.trim()).filter(Boolean);
+  if (cleaned.length === 0) return '';
+  const nonBodyweight = cleaned.find((e) => {
+    const lower = e.toLowerCase();
+    return lower !== 'bodyweight' && lower !== 'body weight' && lower !== 'none';
+  });
+  return nonBodyweight || cleaned[0];
+}
+
+function normalizeRawDifficulty(raw?: string): Difficulty | null {
+  if (!raw) return null;
+  const d = raw.toLowerCase().trim();
+  if (d === 'beginner') return 'Beginner';
+  if (d === 'intermediate') return 'Intermediate';
+  if (d === 'advanced') return 'Advanced';
+  return null;
+}
+
 export function mapCatalogEntry(raw: RawCatalogExercise): OnlineCatalogItem {
   const rawName = (raw.name || '').trim();
   const cleanName = cleanCatalogName(rawName);
   const bodyPart = (raw.body_part || raw.bodyPart || '').trim();
-  const target = (raw.target || '').trim();
-  const muscleGroup = mapMuscleGroup(bodyPart, target);
-  const equipment = mapCatalogEquipment(raw.equipment || '', rawName);
+  const primaryArray = raw.primaryMuscles ?? raw.primary_muscles ?? [];
+  const target = (raw.target || primaryArray[0] || '').trim();
+  const muscleGroup =
+    (bodyPart ? mapMuscleGroup(bodyPart, target) : null) ||
+    (primaryArray.length > 0 ? mapPrimaryMuscleToGroup(primaryArray) : null) ||
+    mapMuscleGroup(bodyPart, target);
+  const equipmentStr = normalizeRawEquipment(raw.equipment);
+  const equipment = mapCatalogEquipment(equipmentStr, rawName);
   const trainingStyle = inferTrainingStyle(muscleGroup, equipment, rawName);
-  const difficulty = inferDifficulty(rawName, equipment, trainingStyle);
+  const difficulty =
+    normalizeRawDifficulty(raw.difficulty) ??
+    inferDifficulty(rawName, equipment, trainingStyle);
 
-  const primarySet = new Set<TargetMuscle>(mapMuscleName(target));
+  const primarySet = new Set<TargetMuscle>();
+  if (primaryArray.length > 0) {
+    for (const p of primaryArray) {
+      for (const mapped of mapMuscleName(p)) primarySet.add(mapped);
+    }
+  } else if (target) {
+    for (const mapped of mapMuscleName(target)) primarySet.add(mapped);
+  }
   if (primarySet.size === 0) {
     for (const m of defaultPrimaryForGroup(muscleGroup)) primarySet.add(m);
   }
@@ -320,21 +388,23 @@ export function mapCatalogEntry(raw: RawCatalogExercise): OnlineCatalogItem {
   const secondaryMuscles = [...secondarySet];
 
   const steps = extractSteps(raw);
+  const description = typeof raw.description === 'string' ? raw.description.trim() : '';
   const formTip =
     steps[0] ||
+    description ||
     `Perform ${cleanName} with controlled tempo and full range of motion.`;
 
-  const relGif = (raw.gif_url || '').trim().replace(/^\/+/, '');
-  const formGifUrl = relGif
-    ? relGif.startsWith('http://') || relGif.startsWith('https://')
-      ? relGif
-      : `${ONLINE_CATALOG_GIF_BASE}${relGif}`
+  const relMedia = (raw.gif_url || raw.image || '').trim().replace(/^\/+/, '');
+  const formGifUrl = relMedia
+    ? relMedia.startsWith('http://') || relMedia.startsWith('https://')
+      ? relMedia
+      : `${ONLINE_CATALOG_GIF_BASE}${relMedia}`
     : undefined;
 
   return {
     catalogId: String(raw.id),
     rawName,
-    bodyPart,
+    bodyPart: bodyPart || primaryArray[0] || muscleGroup,
     mapped: {
       name: cleanName,
       muscleGroup,

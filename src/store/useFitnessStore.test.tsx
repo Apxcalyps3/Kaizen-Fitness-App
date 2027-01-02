@@ -1352,4 +1352,43 @@ describe('nutrition utilities', () => {
     expect(result.current.outdoorRoutes).toHaveLength(1);
     expect(result.current.outdoorRoutes[0].points).toHaveLength(2);
   });
+
+  it('repairs custom exercises with dead legacy ExerciseDB videos/*.gif URLs on import', () => {
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+    const backup = JSON.parse(result.current.exportData());
+    backup.data.exercises.push(
+      {
+        id: 'ex-custom-dead-match',
+        name: 'Incline Push-Up (on box)',
+        muscleGroup: 'Chest',
+        equipment: 'Bodyweight',
+        formTip: 'Keep core braced.',
+        formGifUrl:
+          'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/9999-old.gif',
+        isCustom: true,
+      },
+      {
+        id: 'ex-custom-dead-unmatched',
+        name: '3/4 Sit-Up',
+        muscleGroup: 'Core',
+        equipment: 'Bodyweight',
+        formTip: 'Curl up cleanly.',
+        formGifUrl:
+          'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0001-2gPfomN.gif',
+        isCustom: true,
+      }
+    );
+
+    let importRes: { ok: boolean; error?: string } = { ok: false };
+    act(() => {
+      importRes = result.current.importData(JSON.stringify(backup));
+    });
+    expect(importRes.ok).toBe(true);
+    expect(result.current.getExerciseById('ex-custom-dead-match')?.formGifUrl).toBe(
+      '/exercises/ex-incline-push-ups.gif'
+    );
+    expect(
+      result.current.getExerciseById('ex-custom-dead-unmatched')?.formGifUrl
+    ).toBeUndefined();
+  });
 });

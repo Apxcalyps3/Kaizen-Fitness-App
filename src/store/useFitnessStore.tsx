@@ -46,6 +46,7 @@ import { generateId } from '../utils/feedback';
 import { calculateSleepDurationMinutes } from '../utils/healthVitals';
 import { calculateAgeFromBirthDate, calculateBmi, getLocalDateKey } from '../utils/nutrition';
 import { matchBundledExerciseGif } from '../utils/exerciseGifMatcher';
+import { isDeadLegacyOnlineCatalogGifUrl } from '../utils/exerciseCatalog';
 import type {
   HealthConnectBloodPressureEntry,
   HealthConnectHeartRateEntry,
@@ -137,8 +138,11 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
 
     const fallbackPrimary =
       DEFAULT_MUSCLES_BY_GROUP[ex.muscleGroup] ?? ['chest'];
+    const rawGif = ex.formGifUrl?.trim();
+    const isDeadLegacyGif = isDeadLegacyOnlineCatalogGifUrl(rawGif);
+    const cleanedGif = !rawGif || isDeadLegacyGif ? undefined : rawGif;
     const matchedGif =
-      !ex.formGifUrl?.trim() && ex.isCustom
+      !cleanedGif && ex.isCustom
         ? matchBundledExerciseGif(ex.name)
         : undefined;
     return {
@@ -152,7 +156,7 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
       secondaryMuscles: Array.isArray(ex.secondaryMuscles)
         ? ex.secondaryMuscles
         : undefined,
-      formGifUrl: ex.formGifUrl?.trim() || matchedGif,
+      formGifUrl: cleanedGif || matchedGif,
     };
   });
 

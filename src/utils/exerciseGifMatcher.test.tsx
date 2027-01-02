@@ -42,6 +42,27 @@ describe('exerciseGifMatcher', () => {
     expect(matchBundledExerciseGif('Completely Unknown Movement')).toBeUndefined();
   });
 
+  it('strips parenthetical and trailing qualifiers and matches push-up variants', () => {
+    expect(matchBundledExerciseGif('Incline Push-Up (on box)')).toBe(
+      '/exercises/ex-incline-push-ups.gif'
+    );
+    expect(matchBundledExerciseGif('Close-Grip Push-Up off a Dumbbell')).toBe(
+      '/exercises/ex-diamond-push-ups.gif'
+    );
+    expect(matchBundledExerciseGif('Incline Push-Up Close-Grip')).toBe(
+      '/exercises/ex-incline-push-ups.gif'
+    );
+    expect(matchBundledExerciseGif('Chest Tap Push-Up')).toBe(
+      '/exercises/ex-clap-push-ups.gif'
+    );
+    expect(matchBundledExerciseGif('Modified Hindu Push-Up')).toBe(
+      '/exercises/ex-push-ups.gif'
+    );
+    expect(matchBundledExerciseGif('Pike-To-Cobra Push-Up')).toBe(
+      '/exercises/ex-push-ups.gif'
+    );
+  });
+
   it('falls back from a broken external URL to a matching bundled GIF in ExerciseFormGif', () => {
     const { container } = render(
       <ExerciseFormGif
@@ -60,5 +81,20 @@ describe('exerciseGifMatcher', () => {
     const fallbackImg = container.querySelector('img');
     expect(fallbackImg).toBeInTheDocument();
     expect(fallbackImg?.getAttribute('src')).toContain('exercises/ex-archer-pull-ups.gif');
+  });
+
+  it('does not apply emerald hue-rotate filter to remote webp photos and sets referrerPolicy', () => {
+    const { container } = render(
+      <ExerciseFormGif
+        src="https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/images/pike-push-up.webp"
+        alt="Pike Push-Up"
+        size="thumbnail"
+      />
+    );
+
+    const img = container.querySelector('img');
+    expect(img).toBeInTheDocument();
+    expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(img?.getAttribute('style') ?? '').not.toContain('hue-rotate');
   });
 });

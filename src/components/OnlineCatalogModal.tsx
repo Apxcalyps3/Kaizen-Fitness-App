@@ -239,8 +239,17 @@ export const OnlineCatalogModal: React.FC<OnlineCatalogModalProps> = ({
                             alt={`${item.mapped.name} preview`}
                             loading="lazy"
                             decoding="async"
-                            style={{ filter: GIF_EMERALD_FILTER }}
-                            className="max-h-full max-w-full object-contain"
+                            referrerPolicy="no-referrer"
+                            style={
+                              /\.gif(\?|$)/i.test(item.mapped.formGifUrl)
+                                ? { filter: GIF_EMERALD_FILTER }
+                                : undefined
+                            }
+                            className={`max-h-full max-w-full ${
+                              /\.gif(\?|$)/i.test(item.mapped.formGifUrl)
+                                ? 'object-contain'
+                                : 'h-full w-full object-cover'
+                            }`}
                           />
                         ) : (
                           <Globe className="h-5 w-5 text-slate-400" />

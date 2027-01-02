@@ -53,6 +53,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
   }, [enlarged]);
 
   const showFallback = !displaySrc || errored;
+  const isGifMedia = Boolean(displaySrc && /\.gif(\?|$)/i.test(displaySrc));
 
   const containerSizeClass = isThumbnail
     ? 'h-16 w-16 shrink-0'
@@ -116,6 +117,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
               alt={`${alt} form demonstration`}
               loading="lazy"
               decoding="async"
+              referrerPolicy="no-referrer"
               onLoad={() => setLoaded(true)}
               onError={() => {
                 if (!useFallbackGif && resolvedSrc && canSwitchToBundled) {
@@ -126,10 +128,10 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
                 setErrored(true);
                 setLoaded(false);
               }}
-              style={{ filter: GIF_EMERALD_FILTER }}
-              className={`max-h-full max-w-full object-contain transition-opacity duration-200 ${
-                loaded ? 'opacity-100' : 'opacity-0'
-              }`}
+              style={isGifMedia ? { filter: GIF_EMERALD_FILTER } : undefined}
+              className={`${
+                isGifMedia ? 'max-h-full max-w-full object-contain' : 'h-full w-full object-cover'
+              } transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0'}`}
             />
             {loaded &&
               (isThumbnail ? (
@@ -187,7 +189,8 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
                 <img
                   src={displaySrc}
                   alt={`${alt} form demonstration enlarged`}
-                  style={{ filter: GIF_EMERALD_FILTER }}
+                  referrerPolicy="no-referrer"
+                  style={isGifMedia ? { filter: GIF_EMERALD_FILTER } : undefined}
                   className="w-full max-w-[280px] aspect-square object-contain"
                 />
               </div>

@@ -2,12 +2,13 @@ import { STARTER_EXERCISES } from '../data/exercises';
 
 /**
  * Normalizes an exercise name or ID into a singularized comparison key so
- * minor differences like "Archer Pull Up" vs "Archer Pull-Ups" match cleanly.
+ * minor differences like "Archer Pull Up" vs "Archer Pull-Ups" or
+ * parenthetical qualifiers like "Incline Push-Up (on box)" match cleanly.
  */
 export function normalizeExerciseKey(name: string): string {
   const cleaned = name
     .toLowerCase()
-    .replace(/\s*\((?:male|female)\)\s*/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
@@ -61,6 +62,10 @@ const CURATED_GIF_ALIASES: Record<string, string> = {
   'air bike': '/exercises/ex-bicycle-crunches.gif',
   'assault air bike': '/exercises/ex-assault-bike.gif',
   'bicycle crunch': '/exercises/ex-bicycle-crunches.gif',
+  'close grip push up': '/exercises/ex-diamond-push-ups.gif',
+  'chest tap push up': '/exercises/ex-clap-push-ups.gif',
+  'modified hindu push up': '/exercises/ex-push-ups.gif',
+  'pike to cobra push up': '/exercises/ex-push-ups.gif',
 };
 
 for (const [alias, gifPath] of Object.entries(CURATED_GIF_ALIASES)) {
@@ -70,13 +75,37 @@ for (const [alias, gifPath] of Object.entries(CURATED_GIF_ALIASES)) {
   }
 }
 
+const VARIANT_SUBSTRING_MATCHERS: [string, string][] = [
+  ['incline push up', '/exercises/ex-incline-push-ups.gif'],
+  ['decline push up', '/exercises/ex-decline-push-ups.gif'],
+  ['close grip push up', '/exercises/ex-diamond-push-ups.gif'],
+  ['archer push up', '/exercises/ex-archer-push-ups.gif'],
+];
+
 /**
  * Returns a bundled `/exercises/*.gif` URL when a custom exercise's name
- * matches a built-in exercise (or curated equivalent alias), or `undefined`.
+ * matches a built-in exercise, curated alias, or close push-up variant.
  */
 export function matchBundledExerciseGif(name?: string): string | undefined {
   if (!name) return undefined;
   const key = normalizeExerciseKey(name);
   if (!key) return undefined;
-  return BUNDLED_GIF_MAP.get(key);
+
+  const exact = BUNDLED_GIF_MAP.get(key);
+  if (exact) return exact;
+
+  // Strip trailing location/equipment qualifiers (e.g. "off a dumbbell", "on box")
+  const stripped = key.replace(/\s+\b(?:off|on|with|using|from)\b.*$/, '').trim();
+  if (stripped && stripped !== key) {
+    const strippedMatch = BUNDLED_GIF_MAP.get(stripped);
+    if (strippedMatch) return strippedMatch;
+  }
+
+  for (const [needle, gifPath] of VARIANT_SUBSTRING_MATCHERS) {
+    if (key.includes(needle)) {
+      return gifPath;
+    }
+  }
+
+  return undefined;
 }

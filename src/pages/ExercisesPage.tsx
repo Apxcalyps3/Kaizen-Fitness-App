@@ -309,18 +309,18 @@ export const ExercisesPage: React.FC = () => {
   return (
     <div className="space-y-3.5">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div className="min-w-0">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white truncate">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white leading-tight">
             Exercise Library
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {filtered.length === exercises.length
               ? `${exercises.length} exercises with demos, PRs & guides`
               : `Showing ${filtered.length} of ${exercises.length} exercises`}
           </p>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
           <button
             type="button"
             onClick={handleExportLibrary}
@@ -564,17 +564,15 @@ export const ExercisesPage: React.FC = () => {
                     className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 min-h-[60px]"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-start gap-1.5">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
-                          {ex.name}
-                        </span>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
+                        {ex.name}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                         {ex.isCustom && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 font-semibold shrink-0 self-start">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 font-semibold shrink-0">
                             Custom
                           </span>
                         )}
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                         <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-300 font-semibold">
                           {ex.muscleGroup}
                         </span>
