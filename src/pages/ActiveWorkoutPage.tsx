@@ -89,6 +89,7 @@ interface ActiveWorkoutPageProps {
   overridePlan?: WorkoutPlan;
   programContext?: { programId: string; programName: string; dayNumber: number };
   onExit: () => void;
+  onGoHome?: () => void;
   onGoHistory: () => void;
 }
 
@@ -97,6 +98,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
   overridePlan,
   programContext,
   onExit,
+  onGoHome,
   onGoHistory,
 }) => {
   const {
@@ -157,6 +159,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
   const [mode, setMode] = useState<'checklist' | 'guided'>(
     matchingDraft?.mode ?? 'checklist'
   );
+  const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(() =>
     computeElapsedSeconds(startedAtTsRef.current)
   );
@@ -628,7 +631,6 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
   const handleModeChange = (nextMode: 'checklist' | 'guided') => {
     stopSpeaking();
     if (nextMode === 'guided') {
-      clearRestTimer();
       setActiveWorkTimer(null);
     }
     setMode(nextMode);
@@ -740,7 +742,16 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
     });
   };
 
+  const requestFinish = () => {
+    if (progress.completed < progress.total) {
+      setConfirmFinishOpen(true);
+      return;
+    }
+    handleFinish();
+  };
+
   const handleFinish = () => {
+    setConfirmFinishOpen(false);
     const completedAt = new Date().toISOString();
     const activeEntries = entries.filter((entry) => !entry.skipped);
     const logEntries: WorkoutLogEntry[] = activeEntries.map((entry) => ({
@@ -1486,18 +1497,27 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="flex-1 min-w-[110px] py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[46px]"
+            >
+              Back to Home
+            </button>
+          )}
           <button
             type="button"
             onClick={onExit}
-            className="flex-1 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[46px]"
+            className="flex-1 min-w-[110px] py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[46px]"
           >
             {programContext ? 'Back to Program' : 'Back to Plans'}
           </button>
           <button
             type="button"
             onClick={onGoHistory}
-            className="flex-1 py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-bold min-h-[46px]"
+            className="flex-1 min-w-[110px] py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-bold min-h-[46px]"
           >
             View History
           </button>
@@ -1509,7 +1529,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
   return (
     <div
       className={`space-y-4 ${
-        mode === 'checklist' && restRemaining !== null ? 'pb-24' : 'pb-6'
+        restRemaining !== null ? 'pb-24' : 'pb-6'
       }`}
     >
       {/* Top workout control bar */}
@@ -1544,7 +1564,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
             </button>
             <button
               type="button"
-              onClick={handleFinish}
+              onClick={requestFinish}
               className="px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-sm font-extrabold min-h-[40px] kaizen-glow-cta transition-all"
             >
               Finish
@@ -1837,7 +1857,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
           restNotificationEnabled={settings.restTimerNotificationEnabled}
           onMarkSetCompleted={markSetCompleted}
           onSkipExercise={toggleSkipExercise}
-          onFinish={handleFinish}
+          onFinish={requestFinish}
         />
       ) : (
         <>
@@ -1885,52 +1905,97 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
             () => setCooldownExpanded((v) => !v),
             'cd'
           )}
+        </>
+      )}
 
-          {/* Sticky Rest Countdown Bar */}
-          {restRemaining !== null && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[26rem] z-40 bg-white dark:bg-slate-900 border-2 border-emerald-700 dark:border-emerald-500 shadow-xl shadow-slate-900/20 dark:shadow-black/60 rounded-2xl p-3 flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 flex items-center justify-center">
-                  <Timer className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
-                </div>
-                <div>
-                  <div className="text-[11px] uppercase tracking-wider text-emerald-900 dark:text-emerald-300 font-semibold">
-                    Rest Timer
-                  </div>
-                  <div className="text-xl font-bold text-slate-900 dark:text-white leading-none mt-0.5 tabular-nums">
-                    {formatDuration(restRemaining)}
-                  </div>
-                </div>
+      {/* Sticky Rest Countdown Bar (persists across Checklist ↔ Guided modes) */}
+      {restRemaining !== null && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[26rem] z-40 bg-white dark:bg-slate-900 border-2 border-emerald-700 dark:border-emerald-500 shadow-xl shadow-slate-900/20 dark:shadow-black/60 rounded-2xl p-3 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/35 flex items-center justify-center">
+              <Timer className="h-5 w-5 text-emerald-800 dark:text-emerald-400" />
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-emerald-900 dark:text-emerald-300 font-semibold">
+                Rest Timer
               </div>
+              <div className="text-xl font-bold text-slate-900 dark:text-white leading-none mt-0.5 tabular-nums">
+                {formatDuration(restRemaining)}
+              </div>
+            </div>
+          </div>
 
-              <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const next = (restRemaining ?? 0) + 15;
+                startRestTimer(next);
+              }}
+              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-white min-h-[40px]"
+            >
+              +15s
+            </button>
+            <button
+              type="button"
+              onClick={clearRestTimer}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[40px]"
+            >
+              <SkipForward className="h-3.5 w-3.5" />
+              Skip
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Early Finish Confirmation Dialog */}
+      {confirmFinishOpen &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Finish workout early confirmation"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+            onClick={() => setConfirmFinishOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-white/[0.08] rounded-3xl p-5 space-y-4 shadow-2xl"
+            >
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Finish workout early?
+                </h3>
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {progress.completed} of {progress.total} sets completed (
+                  {Math.max(0, progress.total - progress.completed)} remaining).
+                  You can keep going or save your progress now.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    const next = (restRemaining ?? 0) + 15;
-                    startRestTimer(next);
-                  }}
-                  className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-white min-h-[40px]"
+                  onClick={() => setConfirmFinishOpen(false)}
+                  className="flex-1 py-2.5 px-3 rounded-xl border border-slate-300 dark:border-white/[0.1] bg-slate-50 dark:bg-kaizen-inset text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[42px]"
                 >
-                  +15s
+                  Keep Going
                 </button>
                 <button
                   type="button"
-                  onClick={clearRestTimer}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-bold min-h-[40px]"
+                  onClick={handleFinish}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-kaizen-cta-ink text-xs font-extrabold min-h-[42px]"
                 >
-                  <SkipForward className="h-3.5 w-3.5" />
-                  Skip
+                  Finish &amp; Save
                 </button>
               </div>
             </div>
-          )}
-        </>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* In-Workout Exercise Guide Drawer (Portal, non-blocking to timers) */}
       {openTipIndex !== null && entries[openTipIndex] && createPortal(

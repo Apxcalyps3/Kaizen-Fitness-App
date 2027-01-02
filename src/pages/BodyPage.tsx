@@ -1274,20 +1274,26 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                 >
                   Activity Level
                 </label>
-                <select
-                  id="health-activity-level"
-                  value={bodyProfile.activityLevel}
-                  onChange={(e) =>
-                    updateBodyProfile({ activityLevel: e.target.value as ActivityLevel })
-                  }
-                  className={inputClass}
-                >
-                  {ACTIVITY_LEVEL_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    id="health-activity-level"
+                    value={bodyProfile.activityLevel}
+                    onChange={(e) =>
+                      updateBodyProfile({ activityLevel: e.target.value as ActivityLevel })
+                    }
+                    className={`${inputClass} appearance-none pr-8`}
+                  >
+                    {ACTIVITY_LEVEL_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="pointer-events-none h-4 w-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2"
+                  />
+                </div>
               </div>
               <div>
                 <label
@@ -1296,21 +1302,27 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                 >
                   Fitness Goal
                 </label>
-                <select
-                  id="health-fitness-goal"
-                  value={bodyProfile.goal}
-                  onChange={(e) =>
-                    updateBodyProfile({
-                      goal: e.target.value as NutritionGoal,
-                      fitnessGoal: e.target.value as NutritionGoal,
-                    })
-                  }
-                  className={inputClass}
-                >
-                  <option value="cut">Cut (-400 kcal)</option>
-                  <option value="maintain">Maintain</option>
-                  <option value="bulk">Bulk (+300 kcal)</option>
-                </select>
+                <div className="relative">
+                  <select
+                    id="health-fitness-goal"
+                    value={bodyProfile.goal}
+                    onChange={(e) =>
+                      updateBodyProfile({
+                        goal: e.target.value as NutritionGoal,
+                        fitnessGoal: e.target.value as NutritionGoal,
+                      })
+                    }
+                    className={`${inputClass} appearance-none pr-8`}
+                  >
+                    <option value="cut">Cut (-400 kcal)</option>
+                    <option value="maintain">Maintain</option>
+                    <option value="bulk">Bulk (+300 kcal)</option>
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="pointer-events-none h-4 w-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1329,21 +1341,27 @@ export const BodyPage: React.FC<BodyPageProps> = ({ initialDate }) => {
                   </span>
                 </div>
               </div>
-              <select
-                id="health-blood-type"
-                aria-label="Blood type"
-                value={bodyProfile.bloodType ?? 'unknown'}
-                onChange={(e) =>
-                  updateBodyProfile({ bloodType: e.target.value as BloodType })
-                }
-                className="shrink-0 w-28 min-h-[36px] rounded-xl bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-slate-800 px-3 py-2 leading-normal text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
-              >
-                {BLOOD_TYPES.map((bt) => (
-                  <option key={bt} value={bt}>
-                    {bt === 'unknown' ? 'Unknown' : bt}
-                  </option>
-                ))}
-              </select>
+              <div className="relative shrink-0 w-28">
+                <select
+                  id="health-blood-type"
+                  aria-label="Blood type"
+                  value={bodyProfile.bloodType ?? 'unknown'}
+                  onChange={(e) =>
+                    updateBodyProfile({ bloodType: e.target.value as BloodType })
+                  }
+                  className="w-full min-h-[36px] appearance-none rounded-xl bg-white dark:bg-kaizen-surface border border-slate-200 dark:border-slate-800 pl-3 pr-8 py-2 leading-normal text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-800 dark:focus:border-emerald-500"
+                >
+                  {BLOOD_TYPES.map((bt) => (
+                    <option key={bt} value={bt}>
+                      {bt === 'unknown' ? 'Unknown' : bt}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none h-3.5 w-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2"
+                />
+              </div>
             </div>
 
             <button

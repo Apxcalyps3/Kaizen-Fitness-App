@@ -236,30 +236,51 @@ export const DailyCyclingCard: React.FC<DailyCyclingCardProps> = ({
           <span>Last 14 days</span>
           <span>Goal {goalKm} km</span>
         </div>
-        <div className="relative h-24 rounded-xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200/80 dark:border-white/[0.06] px-2 pt-3 pb-5 flex items-end gap-1">
+        <div className="relative h-28 rounded-xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200/80 dark:border-white/[0.06] px-2 pt-3 pb-2 flex flex-col justify-end">
           <div
             className="absolute inset-x-2 border-t border-dashed border-emerald-700/40 dark:border-emerald-400/35 pointer-events-none"
-            style={{ bottom: `${20 + (goalKm / maxKm) * 60}%` }}
+            style={{ bottom: `${28 + (goalKm / maxKm) * 52}%` }}
           />
-          {last14.map((d) => {
-            const hPct = d.km > 0 ? Math.max(8, (d.km / maxKm) * 100) : 0;
-            const hit = d.km >= goalKm;
-            return (
-              <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full">
-                <div
-                  title={`${d.date}: ${d.km.toFixed(1)} km`}
-                  className={`w-full rounded-t-md transition-all ${
-                    d.km === 0
-                      ? 'h-[2px] bg-slate-200 dark:bg-white/[0.08]'
-                      : hit
-                        ? 'bg-emerald-700 dark:bg-emerald-400'
-                        : 'bg-emerald-500/60 dark:bg-emerald-500/50'
+          <div className="flex-1 flex items-end gap-1 min-h-0">
+            {last14.map((d) => {
+              const hPct = d.km > 0 ? Math.max(8, (d.km / maxKm) * 100) : 0;
+              const hit = d.km >= goalKm;
+              return (
+                <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full">
+                  <div
+                    title={`${d.date}: ${d.km.toFixed(1)} km`}
+                    className={`w-full rounded-t-md transition-all ${
+                      d.km === 0
+                        ? 'h-[2px] bg-slate-200 dark:bg-white/[0.08]'
+                        : hit
+                          ? 'bg-emerald-700 dark:bg-emerald-400'
+                          : 'bg-emerald-500/60 dark:bg-emerald-500/50'
+                    }`}
+                    style={d.km > 0 ? { height: `${hPct}%` } : undefined}
+                  />
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1 mt-1.5">
+            {last14.map((d) => {
+              const dt = new Date(`${d.date}T00:00:00`);
+              const initial = ['S', 'M', 'T', 'W', 'T', 'F', 'S'][dt.getDay()] ?? '';
+              const isSelected = d.date === selectedDate;
+              return (
+                <span
+                  key={d.date}
+                  className={`flex-1 text-center text-[9px] tabular-nums ${
+                    isSelected
+                      ? 'font-extrabold text-emerald-800 dark:text-emerald-300'
+                      : 'font-medium text-slate-400 dark:text-slate-500'
                   }`}
-                  style={d.km > 0 ? { height: `${hPct}%` } : undefined}
-                />
-              </div>
-            );
-          })}
+                >
+                  {initial}
+                </span>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

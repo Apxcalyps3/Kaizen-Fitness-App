@@ -7,6 +7,7 @@ import {
   isExerciseAlreadyAdded,
   mapCatalogEntry,
   OFFLINE_CATALOG_ERROR,
+  ONLINE_CATALOG_FETCH_ERROR,
   ONLINE_CATALOG_GIF_BASE,
   searchCatalog,
   type RawCatalogExercise,
@@ -127,14 +128,23 @@ describe('exerciseCatalog', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('returns friendly offline fallback error on network failure or HTTP error', async () => {
+  it('distinguishes offline device state from online fetch/HTTP failures', async () => {
+    const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get');
+
+    onLineSpy.mockReturnValue(true);
     const networkFail = vi.fn().mockRejectedValue(new Error('Network down'));
     const res1 = await fetchOnlineCatalog(networkFail as unknown as typeof fetch);
-    expect(res1).toEqual({ ok: false, error: OFFLINE_CATALOG_ERROR });
+    expect(res1).toEqual({ ok: false, error: ONLINE_CATALOG_FETCH_ERROR });
 
     const httpFail = vi.fn().mockResolvedValue({ ok: false, status: 500 });
     const res2 = await fetchOnlineCatalog(httpFail as unknown as typeof fetch);
-    expect(res2).toEqual({ ok: false, error: OFFLINE_CATALOG_ERROR });
+    expect(res2).toEqual({ ok: false, error: ONLINE_CATALOG_FETCH_ERROR });
+
+    onLineSpy.mockReturnValue(false);
+    const offlineFail = vi.fn();
+    const res3 = await fetchOnlineCatalog(offlineFail as unknown as typeof fetch);
+    expect(res3).toEqual({ ok: false, error: OFFLINE_CATALOG_ERROR });
+    expect(offlineFail).not.toHaveBeenCalled();
   });
 
   it('maps live MoveKit schema entries (image webp, array equipment/primaryMuscles, difficulty)', () => {

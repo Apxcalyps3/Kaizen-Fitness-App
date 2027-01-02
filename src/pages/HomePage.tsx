@@ -729,7 +729,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 aria-label={formatAccessibleDate(cell.dateKey)}
                 aria-pressed={isSelected}
                 onClick={() => handleSelectDate(cell.dateKey)}
-                className="flex flex-col items-center justify-center py-0.5 rounded-2xl transition-colors hover:bg-slate-100/70 dark:hover:bg-white/[0.04]"
+                className={`flex flex-col items-center justify-center py-0.5 rounded-2xl transition-colors hover:bg-slate-100/70 dark:hover:bg-white/[0.04] ${
+                  !cell.inCurrentMonth && !isSelected ? 'opacity-35' : ''
+                }`}
               >
                 <span
                   className={`${
@@ -1207,7 +1209,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   {selectedSummary.calories.toLocaleString()}
                 </div>
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
-                  {selectedSummary.protein}g P · kcal
+                  {selectedSummary.protein}g P · / {selectedSummary.calorieTarget.toLocaleString()} kcal
                 </div>
               </div>
             </button>

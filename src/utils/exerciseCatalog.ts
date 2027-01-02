@@ -30,6 +30,9 @@ export function isDeadLegacyOnlineCatalogGifUrl(url?: string): boolean {
 export const OFFLINE_CATALOG_ERROR =
   "You're offline — use your 196 built-in exercises or + Custom.";
 
+export const ONLINE_CATALOG_FETCH_ERROR =
+  "Couldn't reach the online exercise catalog right now. Tap Retry or use your 196 built-in exercises.";
+
 export interface RawCatalogExercise {
   id: string;
   slug?: string;
@@ -471,14 +474,26 @@ export async function fetchOnlineCatalog(
   if (cachedCatalog) {
     return { ok: true, items: cachedCatalog };
   }
+  const isOffline = () =>
+    typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  if (isOffline()) {
+    return { ok: false, error: OFFLINE_CATALOG_ERROR };
+  }
   try {
     const res = await fetchFn(ONLINE_CATALOG_URL);
     if (!res.ok) {
-      return { ok: false, error: OFFLINE_CATALOG_ERROR };
+      return {
+        ok: false,
+        error: isOffline() ? OFFLINE_CATALOG_ERROR : ONLINE_CATALOG_FETCH_ERROR,
+      };
     }
     const raw: unknown = await res.json();
     if (!Array.isArray(raw)) {
-      return { ok: false, error: OFFLINE_CATALOG_ERROR };
+      return {
+        ok: false,
+        error: isOffline() ? OFFLINE_CATALOG_ERROR : ONLINE_CATALOG_FETCH_ERROR,
+      };
     }
     const mapped = raw
       .filter((entry): entry is RawCatalogExercise =>
@@ -489,6 +504,9 @@ export async function fetchOnlineCatalog(
     cachedCatalog = mapped;
     return { ok: true, items: mapped };
   } catch {
-    return { ok: false, error: OFFLINE_CATALOG_ERROR };
+    return {
+      ok: false,
+      error: isOffline() ? OFFLINE_CATALOG_ERROR : ONLINE_CATALOG_FETCH_ERROR,
+    };
   }
 }

@@ -376,40 +376,46 @@ export const ExercisesPage: React.FC = () => {
       {/* Multi-Facet Filters */}
       <div className="space-y-2">
         {/* Style / Gear / Favorites filter chips */}
-        <div
-          aria-label="Filter by training style or gear"
-          className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
-        >
-          {STYLE_FILTERS.map((style) => {
-            const active = selectedStyle === style;
-            return (
-              <button
-                key={style}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedStyle(style)}
-                className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-                  active
-                    ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400 font-bold'
-                    : 'bg-white dark:bg-kaizen-surface text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.07] hover:border-emerald-700/40'
-                }`}
-              >
-                {style === 'Favorites' && (
-                  <Star
-                    className={`h-3 w-3 ${
-                      active ? 'fill-amber-300 text-amber-300' : 'text-amber-500'
-                    }`}
-                  />
-                )}
-                {style}
-                {style === 'Favorites' && favoriteExerciseIds.length > 0 && (
-                  <span className="text-[10px] opacity-80">
-                    ({favoriteExerciseIds.length})
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        <div className="relative">
+          <div
+            aria-label="Filter by training style or gear"
+            className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pr-6"
+          >
+            {STYLE_FILTERS.map((style) => {
+              const active = selectedStyle === style;
+              return (
+                <button
+                  key={style}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedStyle(style)}
+                  className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+                    active
+                      ? 'bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink border-emerald-800 dark:border-emerald-400 font-bold'
+                      : 'bg-white dark:bg-kaizen-surface text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.07] hover:border-emerald-700/40'
+                  }`}
+                >
+                  {style === 'Favorites' && (
+                    <Star
+                      className={`h-3 w-3 ${
+                        active ? 'fill-amber-300 text-amber-300' : 'text-amber-500'
+                      }`}
+                    />
+                  )}
+                  {style}
+                  {style === 'Favorites' && favoriteExerciseIds.length > 0 && (
+                    <span className="text-[10px] opacity-80">
+                      ({favoriteExerciseIds.length})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-kaizen-canvas to-transparent"
+          />
         </div>
 
         {/* Equipment, Difficulty & Target Muscle dropdowns */}
@@ -481,28 +487,34 @@ export const ExercisesPage: React.FC = () => {
         </div>
 
         {/* Muscle group filter chips */}
-        <div
-          aria-label="Filter by muscle group"
-          className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1"
-        >
-          {(['All', ...MUSCLE_GROUPS] as const).map((group) => {
-            const active = selectedGroup === group;
-            return (
-              <button
-                key={group}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedGroup(group)}
-                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                  active
-                    ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 border-emerald-700 dark:border-emerald-500 font-semibold'
-                    : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                {group}
-              </button>
-            );
-          })}
+        <div className="relative">
+          <div
+            aria-label="Filter by muscle group"
+            className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 pr-6"
+          >
+            {(['All', ...MUSCLE_GROUPS] as const).map((group) => {
+              const active = selectedGroup === group;
+              return (
+                <button
+                  key={group}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedGroup(group)}
+                  className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                    active
+                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 border-emerald-700 dark:border-emerald-500 font-semibold'
+                      : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  {group}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-kaizen-canvas to-transparent"
+          />
         </div>
       </div>
 
@@ -576,15 +588,17 @@ export const ExercisesPage: React.FC = () => {
                         <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-300 font-semibold">
                           {ex.muscleGroup}
                         </span>
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-md border font-medium ${
-                            ex.trainingStyle === 'Mobility'
-                              ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          {ex.trainingStyle}
-                        </span>
+                        {ex.trainingStyle !== ex.muscleGroup && (
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-md border font-medium ${
+                              ex.trainingStyle === 'Mobility'
+                                ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {ex.trainingStyle}
+                          </span>
+                        )}
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded-md border font-semibold ${difficultyBadgeClass(
                             ex.difficulty
@@ -592,7 +606,7 @@ export const ExercisesPage: React.FC = () => {
                         >
                           {ex.difficulty}
                         </span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100/80 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/[0.07] font-medium">
                           {ex.equipment}
                         </span>
                       </div>

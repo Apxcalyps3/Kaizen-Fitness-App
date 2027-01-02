@@ -28,6 +28,9 @@ const CATEGORY_PREFIX: Record<IssueCategory, string> = {
 };
 
 const MAX_BODY_LENGTH = 4000;
+export const MAX_URL_BODY_LENGTH = 1500;
+const TRUNCATION_NOTICE =
+  '\n\n_(Truncated for URL limit — full report copied to clipboard, paste here.)_';
 
 export function formatIssueTitle(category: IssueCategory, rawTitle: string): string {
   const trimmed = rawTitle.trim();
@@ -64,10 +67,26 @@ export function formatIssueBody(input: IssueReportInput): string {
   return body;
 }
 
+export function formatUrlIssueBody(input: IssueReportInput): {
+  body: string;
+  truncated: boolean;
+} {
+  const full = formatIssueBody(input);
+  if (full.length <= MAX_URL_BODY_LENGTH) {
+    return { body: full, truncated: false };
+  }
+  const keep = Math.max(0, MAX_URL_BODY_LENGTH - TRUNCATION_NOTICE.length);
+  return {
+    body: `${full.slice(0, keep).trimEnd()}${TRUNCATION_NOTICE}`,
+    truncated: true,
+  };
+}
+
 export function buildGitHubIssueUrl(input: IssueReportInput): string {
+  const { body } = formatUrlIssueBody(input);
   const params = new URLSearchParams({
     title: formatIssueTitle(input.category, input.title),
-    body: formatIssueBody(input),
+    body,
     labels: input.category,
   });
   return `${GITHUB_ISSUES_NEW_URL}?${params.toString()}`;

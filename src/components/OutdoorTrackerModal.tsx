@@ -270,6 +270,10 @@ export const OutdoorTrackerModal: React.FC<OutdoorTrackerModalProps> = ({
     setTargetPaceInput(defs.paceInput);
     setTargetSpeedInput(defs.speedInput);
     setSplitIntervalKm(defs.splitKm);
+    if (next === 'cycle') {
+      setIntervalsEnabled(false);
+      setIntervalConfigOpen(false);
+    }
   };
 
   const fetchInitialFix = useCallback(async () => {
@@ -1183,7 +1187,8 @@ export const OutdoorTrackerModal: React.FC<OutdoorTrackerModalProps> = ({
             )}
           </div>
 
-          {/* Jog / Walk Interval Timer (Collapsible) */}
+          {/* Jog / Walk Interval Timer (Collapsible, hidden in Cycle mode) */}
+          {!isCycling && (
           <div className="rounded-2xl bg-slate-50 dark:bg-kaizen-inset border border-slate-200 dark:border-white/[0.07] overflow-hidden">
             <div className="flex items-center gap-2 px-3 py-2.5">
               <button
@@ -1299,11 +1304,13 @@ export const OutdoorTrackerModal: React.FC<OutdoorTrackerModalProps> = ({
               </div>
             )}
           </div>
+          )}
 
           {/* Route Name (when idle or stopped) */}
           {!tracking && (
             <input
               type="text"
+              autoComplete="off"
               value={routeName}
               onChange={(e) => setRouteName(e.target.value)}
               placeholder={`Route name (optional, e.g., Morning ${isCycling ? 'Ride' : 'Run'})`}

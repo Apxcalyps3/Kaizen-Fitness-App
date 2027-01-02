@@ -115,8 +115,8 @@ export function detectNewPRs(
       };
       if (!seenInLog.has(entry.exerciseId)) {
         seenInLog.add(entry.exerciseId);
-        // Only celebrate as a "NEW PR" if there was a previous record OR it's a meaningful logged set
-        if (prev || bestWeight > 0 || bestReps > 0) {
+        // Only celebrate as a "NEW PR" if beating a prior record or logging a weighted set
+        if (prev || bestWeight > 0) {
           newPRExerciseIds.push(entry.exerciseId);
           newPRExerciseNames.push(entry.exerciseName);
         }
@@ -220,7 +220,8 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     icon: 'trophy',
     target: 5,
     unit: 'PRs',
-    getProgress: (s) => Object.keys(s.exercisePRs).length,
+    getProgress: (s) =>
+      Object.values(s.exercisePRs).filter((pr) => pr.maxWeightKg > 0).length,
   },
   {
     id: 'ach-volume-10k',

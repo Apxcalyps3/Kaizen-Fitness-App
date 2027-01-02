@@ -80,7 +80,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({
   onCreatePlan,
   onEditPlan,
   onStartWorkout,
-  initialSubTab = 'routines',
+  initialSubTab = 'plans',
   onSubTabChange,
   openProgramId = null,
   onOpenProgramIdChange,

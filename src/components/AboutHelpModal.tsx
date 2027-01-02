@@ -34,6 +34,7 @@ import {
   type IssueCategory,
   buildGitHubIssueUrl,
   buildPlaintextReport,
+  formatUrlIssueBody,
 } from '../utils/githubIssue';
 
 interface AboutHelpModalProps {
@@ -128,6 +129,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
   const [issueSteps, setIssueSteps] = useState('');
   const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [urlTruncatedNotice, setUrlTruncatedNotice] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(() =>
     getCachedUpdateCheck()
@@ -172,6 +174,15 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
 
   const handleOpenGitHubIssue = () => {
     if (!canSubmitIssue) return;
+    const { truncated } = formatUrlIssueBody(reportPayload);
+    if (truncated) {
+      const fullText = buildPlaintextReport(reportPayload);
+      void navigator.clipboard?.writeText(fullText).catch(() => {});
+      setUrlTruncatedNotice(true);
+      window.setTimeout(() => setUrlTruncatedNotice(false), 6000);
+    } else {
+      setUrlTruncatedNotice(false);
+    }
     const url = buildGitHubIssueUrl(reportPayload);
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -666,6 +677,15 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
                   )}
                 </button>
               </div>
+
+              {urlTruncatedNotice && (
+                <div
+                  role="status"
+                  className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/35 rounded-xl px-3 py-2 text-center"
+                >
+                  Report was shortened to fit GitHub&apos;s URL limit — full report copied to your clipboard. Paste it into the issue description if needed.
+                </div>
+              )}
 
               <p className="text-[10px] leading-snug text-center text-slate-500 dark:text-slate-400">
                 Opens a pre-filled report on GitHub where you can review and submit.{' '}

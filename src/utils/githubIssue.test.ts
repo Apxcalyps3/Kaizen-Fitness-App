@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   GITHUB_ISSUES_NEW_URL,
   GITHUB_ISSUES_URL,
+  MAX_URL_BODY_LENGTH,
   buildGitHubIssueUrl,
   buildPlaintextReport,
   formatIssueBody,
   formatIssueTitle,
+  formatUrlIssueBody,
 } from './githubIssue';
 
 describe('githubIssue utils', () => {
@@ -102,5 +104,27 @@ describe('githubIssue utils', () => {
     });
     expect(text).toContain('[Bug] Map zoom glitch');
     expect(text).toContain('Pin flickers on pan.');
+  });
+
+  it('caps URL body to <= 1500 chars while preserving full plaintext report', () => {
+    const longDesc = 'A'.repeat(2600);
+    const input = {
+      category: 'bug' as const,
+      title: 'Long report test',
+      description: longDesc,
+    };
+
+    const urlBody = formatUrlIssueBody(input);
+    expect(urlBody.truncated).toBe(true);
+    expect(urlBody.body.length).toBeLessThanOrEqual(MAX_URL_BODY_LENGTH);
+    expect(urlBody.body).toContain('copied to clipboard');
+
+    const url = new URL(buildGitHubIssueUrl(input));
+    expect((url.searchParams.get('body') ?? '').length).toBeLessThanOrEqual(
+      MAX_URL_BODY_LENGTH
+    );
+
+    const plaintext = buildPlaintextReport(input);
+    expect(plaintext.length).toBeGreaterThan(2600);
   });
 });

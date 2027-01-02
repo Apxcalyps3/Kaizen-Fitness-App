@@ -230,3 +230,29 @@ html.dark .kaizen-glow-cta {
 .font-kaizen-brand {
   font-family: 'Kaushan Script', 'Yuji Boku', cursive;
 }
+
+/* Dark-theme custom scrollbars for modals, textareas, and scrollable panels */
+html.dark,
+html.dark * {
+  scrollbar-color: #1f452e #0a1a11;
+  scrollbar-width: thin;
+}
+
+html.dark ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: #0a1a11;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #1f452e;
+  border-radius: 9999px;
+  border: 2px solid #0a1a11;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #2e664b;
+}

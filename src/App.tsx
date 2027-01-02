@@ -58,7 +58,7 @@ type Screen =
     };
 
 const KaizenApp: React.FC = () => {
-  const { settings, plans, unlockedAchievements, seenAchievementIds } =
+  const { settings, plans, routines, unlockedAchievements, seenAchievementIds } =
     useFitnessStore();
   const unreadAchievementsCount = unlockedAchievements.filter(
     (a) => !seenAchievementIds.includes(a.id)
@@ -73,7 +73,9 @@ const KaizenApp: React.FC = () => {
   const lastTabRef = useRef<NavTab>('home');
   const [historyExpandedLogId, setHistoryExpandedLogId] = useState<string | null>(null);
   const [bodyTargetDate, setBodyTargetDate] = useState<string | undefined>(undefined);
-  const [plansSubTab, setPlansSubTab] = useState<'plans' | 'routines' | 'programs'>('routines');
+  const [plansSubTab, setPlansSubTab] = useState<'plans' | 'routines' | 'programs'>(
+    () => (routines.length > 0 ? 'routines' : 'plans')
+  );
   const [openProgramId, setOpenProgramId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -342,6 +344,7 @@ const KaizenApp: React.FC = () => {
             onExit={() =>
               setScreen({ mode: 'tab', tab: screen.returnTab ?? 'plans' })
             }
+            onGoHome={() => setScreen({ mode: 'tab', tab: 'home' })}
             onGoHistory={() => {
               setHistoryExpandedLogId(null);
               setScreen({ mode: 'tab', tab: 'history' });
