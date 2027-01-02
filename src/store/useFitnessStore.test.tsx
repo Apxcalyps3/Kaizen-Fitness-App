@@ -1267,4 +1267,89 @@ describe('nutrition utilities', () => {
     });
     expect(result.current.outdoorRoutes).toHaveLength(0);
   });
+
+  it('round-trips JSON v2 backup cleanly with workouts, custom exercises, body logs, steps, cycling, and routes', () => {
+    const { result } = renderHook(() => useFitnessStore(), { wrapper });
+
+    let customId = '';
+    act(() => {
+      const custom = result.current.addCustomExercise({
+        name: 'Archer Pull Up',
+        muscleGroup: 'Back',
+        equipment: 'Pull-Up Bar',
+        formTip: 'Keep chest proud.',
+      });
+      customId = custom.id;
+      result.current.addWeightEntry({ date: '2027-01-02', weightKg: 72.5 });
+      result.current.incrementStepsForDate('2027-01-02', 8500);
+      result.current.addOutdoorRoute({
+        name: 'Sunset Bike Loop',
+        activityType: 'cycle',
+        startedAt: '2027-01-02T10:00:00.000Z',
+        completedAt: '2027-01-02T10:40:00.000Z',
+        durationSeconds: 2400,
+        distanceKm: 12.4,
+        avgSpeedKmh: 18.6,
+        caloriesBurned: 420,
+        points: [
+          { lat: 14.5995, lng: 120.9842, timestamp: 1 },
+          { lat: 14.6195, lng: 120.9942, timestamp: 2 },
+        ],
+      });
+      result.current.saveWorkoutLog({
+        planId: 'plan-upper-strength',
+        planName: 'Upper Body Strength',
+        startedAt: '2027-01-02T07:00:00.000Z',
+        completedAt: '2027-01-02T07:45:00.000Z',
+        durationSeconds: 2700,
+        entries: [
+          {
+            exerciseId: customId,
+            exerciseName: 'Archer Pull Up',
+            sets: [{ setNumber: 1, reps: '6', weight: 0, completed: true }],
+          },
+        ],
+      });
+    });
+
+    // Auto-matched bundled GIF on custom exercise creation
+    expect(result.current.getExerciseById(customId)?.formGifUrl).toBe(
+      '/exercises/ex-archer-pull-ups.gif'
+    );
+
+    const backup = result.current.exportData();
+    const parsed = JSON.parse(backup);
+    expect(parsed.version).toBe(2);
+
+    // Inject duplicate starter ID to ensure hydration deduplicates
+    parsed.data.exercises.push(
+      parsed.data.exercises.find((e: { id: string }) => e.id === 'ex-bench-press')
+    );
+
+    act(() => {
+      result.current.resetData();
+    });
+    expect(result.current.logs).toHaveLength(0);
+    expect(result.current.outdoorRoutes).toHaveLength(0);
+
+    let importRes: { ok: boolean; error?: string } = { ok: false };
+    act(() => {
+      importRes = result.current.importData(JSON.stringify(parsed));
+    });
+    expect(importRes.ok).toBe(true);
+    expect(
+      result.current.exercises.filter((e) => e.id === 'ex-bench-press')
+    ).toHaveLength(1);
+    expect(result.current.getExerciseById(customId)?.formGifUrl).toBe(
+      '/exercises/ex-archer-pull-ups.gif'
+    );
+    expect(result.current.logs).toHaveLength(1);
+    expect(result.current.weightEntries).toHaveLength(1);
+    expect(
+      result.current.stepEntries.find((e) => e.date === '2027-01-02')?.steps
+    ).toBe(8500);
+    expect(result.current.cyclingEntries).toHaveLength(1);
+    expect(result.current.outdoorRoutes).toHaveLength(1);
+    expect(result.current.outdoorRoutes[0].points).toHaveLength(2);
+  });
 });

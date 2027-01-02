@@ -1,4 +1,5 @@
 import type { AddCustomExerciseInput } from '../store/useFitnessStore';
+import { normalizeExerciseKey } from './exerciseGifMatcher';
 import type {
   Difficulty,
   Equipment,
@@ -349,17 +350,13 @@ export function mapCatalogEntry(raw: RawCatalogExercise): OnlineCatalogItem {
   };
 }
 
-function normalizeForMatch(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-}
-
 export function isExerciseAlreadyAdded(
   itemName: string,
   existingExercises: Pick<Exercise, 'name'>[]
 ): boolean {
-  const needle = normalizeForMatch(itemName);
+  const needle = normalizeExerciseKey(itemName);
   if (!needle) return false;
-  return existingExercises.some((ex) => normalizeForMatch(ex.name) === needle);
+  return existingExercises.some((ex) => normalizeExerciseKey(ex.name) === needle);
 }
 
 export function searchCatalog(

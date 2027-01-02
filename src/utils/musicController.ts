@@ -9,6 +9,7 @@ export interface NowPlayingInfo {
   artist: string;
   album: string;
   sourceApp: string;
+  artwork?: string;
 }
 
 interface MediaControlPluginInterface {
@@ -16,6 +17,10 @@ interface MediaControlPluginInterface {
   next(): Promise<void>;
   previous(): Promise<void>;
   getNowPlaying(): Promise<Omit<NowPlayingInfo, 'native'>>;
+  launchMusicApp(options?: {
+    packageName?: string;
+    url?: string;
+  }): Promise<{ launched: boolean }>;
   openNotificationAccessSettings(): Promise<void>;
 }
 
@@ -32,6 +37,12 @@ const MUSIC_APP_DEFAULTS: Record<Exclude<MusicAppOption, 'none'>, string> = {
   spotify: 'spotify://',
   ytmusic: 'https://music.youtube.com/',
   applemusic: 'https://music.apple.com/',
+};
+
+export const MUSIC_APP_PACKAGES: Record<Exclude<MusicAppOption, 'none'>, string> = {
+  spotify: 'com.spotify.music',
+  ytmusic: 'com.google.android.apps.youtube.music',
+  applemusic: 'com.apple.android.music',
 };
 
 export function isNativeMediaControlAvailable(): boolean {
@@ -55,6 +66,7 @@ export async function getNowPlaying(): Promise<NowPlayingInfo> {
       artist: '',
       album: '',
       sourceApp: '',
+      artwork: '',
     };
   }
   try {
@@ -67,6 +79,7 @@ export async function getNowPlaying(): Promise<NowPlayingInfo> {
       artist: typeof info?.artist === 'string' ? info.artist : '',
       album: typeof info?.album === 'string' ? info.album : '',
       sourceApp: typeof info?.sourceApp === 'string' ? info.sourceApp : '',
+      artwork: typeof info?.artwork === 'string' ? info.artwork : '',
     };
   } catch {
     return {
@@ -77,6 +90,7 @@ export async function getNowPlaying(): Promise<NowPlayingInfo> {
       artist: '',
       album: '',
       sourceApp: '',
+      artwork: '',
     };
   }
 }
@@ -120,6 +134,30 @@ export function openMusicApp(
     // Fallback below
   }
   return { launched: false, url };
+}
+
+export async function launchNativeMusicApp(
+  app: MusicAppOption,
+  playlistUrl?: string,
+  activeSourceApp?: string
+): Promise<{ launched: boolean; url: string | null }> {
+  const url = playlistUrl?.trim() ? buildMusicLaunchUrl(app, playlistUrl) : null;
+  if (isNativeMediaControlAvailable()) {
+    const packageName =
+      activeSourceApp?.trim() || (app !== 'none' ? MUSIC_APP_PACKAGES[app] : undefined);
+    try {
+      const res = await MediaControl.launchMusicApp({
+        packageName: packageName || undefined,
+        url: url || undefined,
+      });
+      if (res?.launched) {
+        return { launched: true, url };
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  return openMusicApp(app, playlistUrl);
 }
 
 export type MediaCommand = 'previous' | 'playPause' | 'next';

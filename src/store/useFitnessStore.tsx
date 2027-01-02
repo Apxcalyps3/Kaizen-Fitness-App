@@ -44,7 +44,8 @@ import type {
 } from '../types/workout';
 import { generateId } from '../utils/feedback';
 import { calculateSleepDurationMinutes } from '../utils/healthVitals';
-import { calculateAgeFromBirthDate, calculateBmi } from '../utils/nutrition';
+import { calculateAgeFromBirthDate, calculateBmi, getLocalDateKey } from '../utils/nutrition';
+import { matchBundledExerciseGif } from '../utils/exerciseGifMatcher';
 import type {
   HealthConnectBloodPressureEntry,
   HealthConnectHeartRateEntry,
@@ -93,10 +94,15 @@ function inferTrainingStyle(ex: Pick<Exercise, 'muscleGroup' | 'equipment'>): Tr
 
 export function hydrateExercises(exercises: Exercise[]): Exercise[] {
   const existingIds = new Set<string>();
-  const hydrated = exercises
-    .filter((ex) => ex.isCustom || !REPLACED_STARTER_IDS.has(ex.id))
+  const hydrated: Exercise[] = exercises
+    .filter((ex) => {
+      if (!ex || typeof ex.id !== 'string') return false;
+      if (!ex.isCustom && REPLACED_STARTER_IDS.has(ex.id)) return false;
+      if (existingIds.has(ex.id)) return false;
+      existingIds.add(ex.id);
+      return true;
+    })
     .map((ex) => {
-    existingIds.add(ex.id);
     const starter = STARTER_BY_ID.get(ex.id);
     if (starter && !ex.isCustom) {
       return {
@@ -131,6 +137,10 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
 
     const fallbackPrimary =
       DEFAULT_MUSCLES_BY_GROUP[ex.muscleGroup] ?? ['chest'];
+    const matchedGif =
+      !ex.formGifUrl?.trim() && ex.isCustom
+        ? matchBundledExerciseGif(ex.name)
+        : undefined;
     return {
       ...ex,
       trainingStyle: ex.trainingStyle || inferTrainingStyle(ex),
@@ -142,6 +152,7 @@ export function hydrateExercises(exercises: Exercise[]): Exercise[] {
       secondaryMuscles: Array.isArray(ex.secondaryMuscles)
         ? ex.secondaryMuscles
         : undefined,
+      formGifUrl: ex.formGifUrl?.trim() || matchedGif,
     };
   });
 
@@ -1137,7 +1148,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         secondaryMuscles && secondaryMuscles.length > 0
           ? secondaryMuscles
           : undefined,
-      formGifUrl: trimmedGif || undefined,
+      formGifUrl: trimmedGif || matchBundledExerciseGif(input.name) || undefined,
       isCustom: true,
     };
     setState((prev) => ({
@@ -1184,7 +1195,8 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
                   secondaryMuscles && secondaryMuscles.length > 0
                     ? secondaryMuscles
                     : undefined,
-                formGifUrl: trimmedGif || undefined,
+                formGifUrl:
+                  trimmedGif || matchBundledExerciseGif(input.name) || undefined,
                 isCustom: true,
               }
             : ex
@@ -1538,7 +1550,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const nextRoutes = [saved, ...prev.outdoorRoutes];
         let nextCyclingEntries = prev.cyclingEntries;
         if (saved.activityType === 'cycle' && saved.distanceKm > 0) {
-          const dateKey = saved.completedAt.slice(0, 10);
+          const completedDate = new Date(saved.completedAt);
+          const dateKey = Number.isNaN(completedDate.getTime())
+            ? saved.completedAt.slice(0, 10)
+            : getLocalDateKey(completedDate);
           const existing = prev.cyclingEntries.find((e) => e.date === dateKey);
           const addDurMin = Math.round((saved.durationSeconds / 60) * 10) / 10;
           const totalDist =

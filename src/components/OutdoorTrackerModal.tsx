@@ -381,7 +381,13 @@ export const OutdoorTrackerModal: React.FC<OutdoorTrackerModalProps> = ({
     setTracking(false);
     setPaused(false);
 
-    if (points.length === 0) return;
+    if (points.length === 0) {
+      setGpsError({
+        code: 'unavailable',
+        message: 'No GPS points recorded yet. Wait for a GPS fix before saving your route.',
+      });
+      return;
+    }
 
     const distanceKm = calculateRouteDistanceKm(points);
     const avgPace = calculatePaceMinPerKm(distanceKm, finalSeconds);
@@ -757,7 +763,7 @@ export const OutdoorTrackerModal: React.FC<OutdoorTrackerModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+        <div className="flex-1 overflow-y-auto p-3.5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] space-y-3">
           {/* Activity Picker */}
           <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-kaizen-inset border border-slate-200 dark:border-slate-800">
             {ACTIVITIES.map(({ id, label, icon: Icon }) => {

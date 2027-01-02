@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getNowPlaying: vi.fn(),
   sendMediaCommand: vi.fn(),
   openMusicApp: vi.fn(() => ({ launched: true, url: 'spotify://' })),
+  launchNativeMusicApp: vi.fn().mockResolvedValue({ launched: true, url: null }),
   openNotificationAccessSettings: vi.fn().mockResolvedValue(true),
 }));
 
@@ -21,6 +22,7 @@ vi.mock('../utils/musicController', async () => {
     getNowPlaying: mocks.getNowPlaying,
     sendMediaCommand: mocks.sendMediaCommand,
     openMusicApp: mocks.openMusicApp,
+    launchNativeMusicApp: mocks.launchNativeMusicApp,
     openNotificationAccessSettings: mocks.openNotificationAccessSettings,
   };
 });
@@ -126,6 +128,67 @@ describe('MusicBar', () => {
       expect(
         screen.getByText('Playing · Grant access for track info')
       ).toBeInTheDocument();
+    });
+  });
+
+  it('renders album artwork with object-cover and falls back to icon on error', async () => {
+    mocks.isNativeMediaControlAvailable.mockReturnValue(true);
+    mocks.getNowPlaying.mockResolvedValue({
+      native: true,
+      hasPermission: true,
+      isPlaying: true,
+      title: 'TIME OUT',
+      artist: 'HANABIE.',
+      album: '',
+      sourceApp: 'com.spotify.music',
+      artwork: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+    });
+
+    const { container } = renderMusicBar();
+
+    await waitFor(() => {
+      expect(screen.getByText('TIME OUT')).toBeInTheDocument();
+    });
+
+    const img = container.querySelector('img');
+    expect(img).toBeInTheDocument();
+    expect(img).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/4AAQSkZJRg==');
+    expect(img).toHaveClass('object-cover');
+
+    // Trigger image load failure -> falls back to Music2 icon
+    if (img) fireEvent.error(img);
+    await waitFor(() => {
+      expect(container.querySelector('img')).not.toBeInTheDocument();
+    });
+  });
+
+  it('launches active sourceApp even when preferredMusicApp is none', async () => {
+    mocks.isNativeMediaControlAvailable.mockReturnValue(true);
+    mocks.getNowPlaying.mockResolvedValue({
+      native: true,
+      hasPermission: true,
+      isPlaying: true,
+      title: 'TIME OUT',
+      artist: 'HANABIE.',
+      album: '',
+      sourceApp: 'com.spotify.music',
+      artwork: '',
+    });
+
+    renderMusicBar();
+
+    await waitFor(() => {
+      expect(screen.getByText('TIME OUT')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /launch music/i }));
+
+    await waitFor(() => {
+      expect(mocks.launchNativeMusicApp).toHaveBeenCalledWith(
+        'none',
+        '',
+        'com.spotify.music'
+      );
     });
   });
 });

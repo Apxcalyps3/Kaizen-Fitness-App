@@ -118,9 +118,10 @@ export const LiveRouteMap: React.FC<LiveRouteMapProps> = ({
     map.on('dragstart', () => setAutoFollow(false));
     mapRef.current = map;
 
-    window.setTimeout(() => map.invalidateSize(), 150);
+    const invalidateTimer = window.setTimeout(() => map.invalidateSize(), 150);
 
     return () => {
+      window.clearTimeout(invalidateTimer);
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;

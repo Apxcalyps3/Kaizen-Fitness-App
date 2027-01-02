@@ -15,7 +15,7 @@ import {
   type NowPlayingInfo,
   getNowPlaying,
   isNativeMediaControlAvailable,
-  openMusicApp,
+  launchNativeMusicApp,
   openNotificationAccessSettings,
   sendMediaCommand,
 } from '../utils/musicController';
@@ -33,6 +33,7 @@ const INITIAL_NOW_PLAYING: NowPlayingInfo = {
   artist: '',
   album: '',
   sourceApp: '',
+  artwork: '',
 };
 
 export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus }) => {
@@ -42,16 +43,28 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
     ...INITIAL_NOW_PLAYING,
     native: nativeAvailable,
   }));
+  const [artworkFailed, setArtworkFailed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const optimisticUntilRef = useRef<number>(0);
   const followUpTimersRef = useRef<number[]>([]);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setArtworkFailed(false);
+  }, [nowPlaying.artwork]);
 
   const showNotice = useCallback(
     (msg: string) => {
       if (onStatus) onStatus(msg);
       else {
+        if (toastTimerRef.current !== null) {
+          window.clearTimeout(toastTimerRef.current);
+        }
         setToast(msg);
-        window.setTimeout(() => setToast(null), 2600);
+        toastTimerRef.current = window.setTimeout(() => {
+          setToast(null);
+          toastTimerRef.current = null;
+        }, 2600);
       }
     },
     [onStatus]
@@ -93,6 +106,10 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
         window.clearTimeout(t);
       }
       followUpTimersRef.current = [];
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
     };
   }, [nativeAvailable, refreshNowPlaying]);
 
@@ -127,17 +144,23 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
     }
   };
 
-  const handleLaunch = () => {
-    if (settings.preferredMusicApp === 'none') {
+  const handleLaunch = async () => {
+    const activeSource = nowPlaying.sourceApp.trim();
+    if (settings.preferredMusicApp === 'none' && !activeSource) {
       showNotice('Pick Spotify, YouTube Music, or Apple Music in Settings.');
       return;
     }
-    const res = openMusicApp(
+    const res = await launchNativeMusicApp(
       settings.preferredMusicApp,
-      settings.workoutPlaylistUrl
+      settings.workoutPlaylistUrl,
+      activeSource
     );
     if (!res.launched) {
-      showNotice(`Open ${MUSIC_APP_LABELS[settings.preferredMusicApp]} on your device.`);
+      const label =
+        settings.preferredMusicApp !== 'none'
+          ? MUSIC_APP_LABELS[settings.preferredMusicApp]
+          : 'your music app';
+      showNotice(`Open ${label} on your device.`);
     }
   };
 
@@ -147,6 +170,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
       : 'Music';
 
   const hasTrack = nowPlaying.title.trim().length > 0;
+  const hasArtwork = Boolean(nowPlaying.artwork && !artworkFailed);
   const needsAndroidPermission = nowPlaying.native && !nowPlaying.hasPermission;
 
   return (
@@ -157,8 +181,17 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="h-7 w-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center shrink-0">
-            <Music2 className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-300" />
+          <div className="h-8 w-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center shrink-0 overflow-hidden">
+            {hasArtwork ? (
+              <img
+                src={nowPlaying.artwork}
+                alt=""
+                onError={() => setArtworkFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <Music2 className="h-3.5 w-3.5 text-emerald-800 dark:text-emerald-300" />
+            )}
           </div>
           <div className="min-w-0 flex-1">
             {hasTrack ? (
@@ -225,7 +258,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
           <button
             type="button"
             aria-label={`Launch ${preferredLabel}`}
-            onClick={handleLaunch}
+            onClick={() => void handleLaunch()}
             className="h-8 px-2 rounded-lg border border-emerald-300 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1"
           >
             <ExternalLink className="h-3 w-3" />

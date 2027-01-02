@@ -54,7 +54,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto p-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
           <AchievementsGrid />
         </div>
       </div>

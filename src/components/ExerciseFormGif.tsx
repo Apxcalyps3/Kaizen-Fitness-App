@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dumbbell, Maximize2, X } from 'lucide-react';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
+import { matchBundledExerciseGif } from '../utils/exerciseGifMatcher';
 
 // Shift coral/red muscle highlights in the monochrome GIFs to deep emerald green
 // while keeping white backgrounds and grayscale bodies neutral.
@@ -25,14 +26,22 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
   const resolvedSize = size ?? (compact ? 'compact' : 'default');
   const isThumbnail = resolvedSize === 'thumbnail';
   const resolvedSrc = resolvePublicAssetUrl(src);
+  const fallbackBundledSrc = resolvePublicAssetUrl(matchBundledExerciseGif(alt));
+  const [useFallbackGif, setUseFallbackGif] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
   const [enlarged, setEnlarged] = useState(false);
 
+  const canSwitchToBundled =
+    Boolean(fallbackBundledSrc) && fallbackBundledSrc !== resolvedSrc;
+  const displaySrc =
+    !resolvedSrc || useFallbackGif ? fallbackBundledSrc : resolvedSrc;
+
   useEffect(() => {
+    setUseFallbackGif(false);
     setLoaded(false);
     setErrored(false);
-  }, [resolvedSrc]);
+  }, [resolvedSrc, alt]);
 
   useEffect(() => {
     if (!enlarged) return;
@@ -43,7 +52,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [enlarged]);
 
-  const showFallback = !resolvedSrc || errored;
+  const showFallback = !displaySrc || errored;
 
   const containerSizeClass = isThumbnail
     ? 'h-16 w-16 shrink-0'
@@ -103,12 +112,17 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
               />
             )}
             <img
-              src={resolvedSrc}
+              src={displaySrc}
               alt={`${alt} form demonstration`}
               loading="lazy"
               decoding="async"
               onLoad={() => setLoaded(true)}
               onError={() => {
+                if (!useFallbackGif && resolvedSrc && canSwitchToBundled) {
+                  setUseFallbackGif(true);
+                  setLoaded(false);
+                  return;
+                }
                 setErrored(true);
                 setLoaded(false);
               }}
@@ -171,7 +185,7 @@ export const ExerciseFormGif: React.FC<ExerciseFormGifProps> = ({
               </div>
               <div className="bg-white p-4 flex items-center justify-center min-h-[260px]">
                 <img
-                  src={resolvedSrc}
+                  src={displaySrc}
                   alt={`${alt} form demonstration enlarged`}
                   style={{ filter: GIF_EMERALD_FILTER }}
                   className="w-full max-w-[280px] aspect-square object-contain"

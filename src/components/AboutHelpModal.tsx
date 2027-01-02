@@ -280,7 +280,7 @@ export const AboutHelpModal: React.FC<AboutHelpModalProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 pb-5 pt-2 space-y-3.5">
+        <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-2 space-y-3.5">
           {tab === 'about' && (
             <>
               <div className="rounded-2xl bg-emerald-50/70 dark:bg-kaizen-inset border border-emerald-200/80 dark:border-emerald-500/25 p-4 space-y-2.5">

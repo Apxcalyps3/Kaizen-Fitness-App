@@ -166,7 +166,7 @@ export const PlanShareModal: React.FC<PlanShareModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+        <div className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] space-y-3.5">
           {mode === 'export' && plan && exportData && (
             <>
               <div className="rounded-2xl bg-emerald-50/70 dark:bg-kaizen-inset border border-emerald-200/80 dark:border-emerald-500/25 p-3.5 space-y-2">

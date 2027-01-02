@@ -150,7 +150,7 @@ export const MuscleZoomModal: React.FC<MuscleZoomModalProps> = ({
         </div>
 
         {/* Zoomable Diagram Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] space-y-4">
           <div className="overflow-auto rounded-xl">
             <div
               className="mx-auto transition-[width] duration-200 ease-out"
