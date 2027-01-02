@@ -82,4 +82,50 @@ describe('MusicBar', () => {
       expect(mocks.getNowPlaying.mock.calls.length).toBeGreaterThan(callsBeforeFocus);
     });
   });
+
+  it('shows playing status and aria-pressed when audio is playing without track metadata', async () => {
+    mocks.isNativeMediaControlAvailable.mockReturnValue(true);
+    mocks.getNowPlaying.mockResolvedValue({
+      native: true,
+      hasPermission: true,
+      isPlaying: true,
+      title: '',
+      artist: '',
+      album: '',
+      sourceApp: '',
+    });
+
+    const { rerender } = renderMusicBar();
+
+    await waitFor(() => {
+      expect(screen.getByText('Playing audio')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /pause music/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+
+    mocks.getNowPlaying.mockResolvedValue({
+      native: true,
+      hasPermission: false,
+      isPlaying: true,
+      title: '',
+      artist: '',
+      album: '',
+      sourceApp: '',
+    });
+
+    fireEvent(window, new Event('focus'));
+    rerender(
+      <FitnessProvider>
+        <MusicBar />
+      </FitnessProvider>
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Playing · Grant access for track info')
+      ).toBeInTheDocument();
+    });
+  });
 });

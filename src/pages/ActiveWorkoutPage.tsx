@@ -191,6 +191,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
     remaining: number;
     total: number;
     running: boolean;
+    endsAt: number | null;
   } | null>(null);
   const lastWorkCueRef = useRef<string | null>(null);
   const lastWorkHalfRef = useRef<string | null>(null);
@@ -486,7 +487,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
     }
   };
 
-  // Timed interval work countdown effect
+  // Timestamp-anchored timed interval work countdown effect
   useEffect(() => {
     if (!activeWorkTimer || !activeWorkTimer.running) return;
     if (activeWorkTimer.remaining <= 0) {
@@ -520,12 +521,27 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
         speakCue(String(activeWorkTimer.remaining), settings.voiceEnabled, settings.voiceGender);
       }
     }
-    const timer = window.setTimeout(() => {
-      setActiveWorkTimer((prev) =>
-        prev ? { ...prev, remaining: prev.remaining - 1 } : null
+    const targetEndsAt =
+      activeWorkTimer.endsAt ?? Date.now() + activeWorkTimer.remaining * 1000;
+    const syncWorkTimer = () => {
+      const nextRemaining = Math.max(
+        0,
+        Math.ceil((targetEndsAt - Date.now()) / 1000)
       );
-    }, 1000);
-    return () => window.clearTimeout(timer);
+      setActiveWorkTimer((prev) => {
+        if (!prev || !prev.running) return prev;
+        if (prev.remaining === nextRemaining && prev.endsAt === targetEndsAt) {
+          return prev;
+        }
+        return { ...prev, remaining: nextRemaining, endsAt: targetEndsAt };
+      });
+    };
+    const interval = window.setInterval(syncWorkTimer, 500);
+    document.addEventListener('visibilitychange', syncWorkTimer);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncWorkTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeWorkTimer,
@@ -695,9 +711,15 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
     const isThisActive =
       activeWorkTimer && activeWorkTimer.entryIndex === entryIdx;
     if (isThisActive) {
-      setActiveWorkTimer((prev) =>
-        prev ? { ...prev, running: !prev.running } : null
-      );
+      setActiveWorkTimer((prev) => {
+        if (!prev) return null;
+        const nextRunning = !prev.running;
+        return {
+          ...prev,
+          running: nextRunning,
+          endsAt: nextRunning ? Date.now() + prev.remaining * 1000 : null,
+        };
+      });
       return;
     }
     const nextIncompleteIdx = entry.sets.findIndex((s) => !s.completed);
@@ -714,6 +736,7 @@ export const ActiveWorkoutPage: React.FC<ActiveWorkoutPageProps> = ({
       remaining: total,
       total,
       running: true,
+      endsAt: Date.now() + total * 1000,
     });
   };
 

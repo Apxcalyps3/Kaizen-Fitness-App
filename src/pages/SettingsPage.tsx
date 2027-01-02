@@ -325,7 +325,7 @@ export const SettingsPage: React.FC = () => {
     if (!isAndroidHc) {
       setStatusMessage({
         type: 'success',
-        text: 'Health Connect sync runs on the Android APK. Local logging works offline on localhost.',
+        text: 'Health Connect sync runs on the Android app. Local logging works 100% offline on web and iOS PWA.',
       });
       return;
     }

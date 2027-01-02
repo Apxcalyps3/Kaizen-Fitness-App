@@ -122,7 +122,7 @@ class MediaControlPlugin : Plugin() {
 
         val meta = controller.metadata
         val pbState = controller.playbackState?.state
-        val isPlaying = if (pbState != null) {
+        val isPlaying = if (pbState != null && pbState != PlaybackState.STATE_NONE) {
             isActivelyPlayingState(pbState)
         } else {
             systemPlaying
@@ -163,7 +163,12 @@ class MediaControlPlugin : Plugin() {
         val controller = getActiveController()
         if (controller != null) {
             val state = controller.playbackState?.state
-            if (isActivelyPlayingState(state)) {
+            val currentlyPlaying = if (state != null && state != PlaybackState.STATE_NONE) {
+                isActivelyPlayingState(state)
+            } else {
+                isSystemMusicActive()
+            }
+            if (currentlyPlaying) {
                 controller.transportControls.pause()
             } else {
                 controller.transportControls.play()

@@ -76,6 +76,19 @@ describe('HistoryPage', () => {
     window.localStorage.clear();
   });
 
+  it('shows empty state with no category filter tabs when nothing is logged', () => {
+    render(
+      <FitnessProvider>
+        <HistoryPage />
+      </FitnessProvider>
+    );
+
+    expect(screen.getByText('No history logged yet')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('tablist', { name: 'History categories' })
+    ).not.toBeInTheDocument();
+  });
+
   it('shows workouts, GPS routes, daily steps, and daily cycling in a unified feed with filters', () => {
     seedHistoryState();
 
@@ -85,6 +98,8 @@ describe('HistoryPage', () => {
       </FitnessProvider>
     );
 
+    expect(screen.getByRole('tablist', { name: 'History categories' })).toBeInTheDocument();
+    expect(screen.getByText('Last 7 Days')).toBeInTheDocument();
     expect(screen.getByText('Upper Strength')).toBeInTheDocument();
     expect(screen.getByText('Sunset Park Walk')).toBeInTheDocument();
     expect(screen.getByText('Daily Steps')).toBeInTheDocument();
@@ -94,6 +109,8 @@ describe('HistoryPage', () => {
 
     // Filter to Steps & Cycling only
     fireEvent.click(screen.getByRole('tab', { name: 'Steps & Cycling' }));
+    expect(screen.getByText('Steps (7 Days)')).toBeInTheDocument();
+    expect(screen.getByText('Cycling (7 Days)')).toBeInTheDocument();
     expect(screen.queryByText('Upper Strength')).not.toBeInTheDocument();
     expect(screen.getByText('Sunset Park Walk')).toBeInTheDocument();
     expect(screen.getByText('Daily Steps')).toBeInTheDocument();
@@ -101,9 +118,17 @@ describe('HistoryPage', () => {
 
     // Filter to Workouts only
     fireEvent.click(screen.getByRole('tab', { name: 'Workouts' }));
+    expect(screen.getByText('Last 7 Days')).toBeInTheDocument();
     expect(screen.getByText('Upper Strength')).toBeInTheDocument();
     expect(screen.queryByText('Sunset Park Walk')).not.toBeInTheDocument();
     expect(screen.queryByText('Daily Steps')).not.toBeInTheDocument();
+    expect(screen.queryByText('Daily Cycling')).not.toBeInTheDocument();
+
+    // Switch back to All
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+    expect(screen.getByText('Upper Strength')).toBeInTheDocument();
+    expect(screen.getByText('Daily Steps')).toBeInTheDocument();
+    expect(screen.getByText('Daily Cycling')).toBeInTheDocument();
   });
 
   it('opens SavedRouteDetailModal when a tracked GPS route is clicked', () => {

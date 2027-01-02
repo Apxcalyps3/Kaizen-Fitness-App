@@ -105,6 +105,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   const advancedStageKeyRef = useRef<string | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const prevStageIdentityRef = useRef<string | null>(null);
+  const stageEndsAtRef = useRef<number | null>(null);
 
   // Stop speech & cancel background rest alert cleanly on unmount
   useEffect(() => {
@@ -143,6 +144,7 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     lastCueKeyRef.current = null;
     lastVoiceStartKeyRef.current = null;
     lastHalfwayKeyRef.current = null;
+    stageEndsAtRef.current = null;
     setCurrentRep(0);
     setShowFormInfo(false);
 
@@ -320,14 +322,22 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
     voiceGender,
   ]);
 
-  // Countdown timer for timed work sets & rest stages
+  // Timestamp-anchored countdown timer for timed work sets & rest stages
+  // so backgrounding iOS Safari / locking the screen cannot stall timers.
   useEffect(() => {
-    if (!currentStage || !isPlaying || readyCountdown !== null) return;
-    if (stageRemaining === null) return;
+    if (!currentStage || !isPlaying || readyCountdown !== null) {
+      stageEndsAtRef.current = null;
+      return;
+    }
+    if (stageRemaining === null) {
+      stageEndsAtRef.current = null;
+      return;
+    }
 
     const stageKey = `${safeStageIndex}-${currentStage.type}`;
 
     if (stageRemaining <= 0) {
+      stageEndsAtRef.current = null;
       if (advancedStageKeyRef.current === stageKey) return;
       advancedStageKeyRef.current = stageKey;
       if (currentStage.type === 'rest') {
@@ -366,10 +376,25 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
       }
     }
 
-    const timer = window.setTimeout(() => {
-      setStageRemaining((prev) => (prev === null ? null : prev - 1));
-    }, 1000);
-    return () => window.clearTimeout(timer);
+    if (stageEndsAtRef.current === null) {
+      stageEndsAtRef.current = Date.now() + stageRemaining * 1000;
+    }
+
+    const syncRemaining = () => {
+      if (stageEndsAtRef.current === null) return;
+      const next = Math.max(
+        0,
+        Math.ceil((stageEndsAtRef.current - Date.now()) / 1000)
+      );
+      setStageRemaining((prev) => (prev === next ? prev : next));
+    };
+
+    const interval = window.setInterval(syncRemaining, 500);
+    document.addEventListener('visibilitychange', syncRemaining);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncRemaining);
+    };
   }, [
     advanceToNext,
     currentStage,
@@ -500,7 +525,13 @@ export const GuidedWorkoutPlayer: React.FC<GuidedWorkoutPlayerProps> = ({
   };
 
   const handleAddRest = (delta: number) => {
-    const nextRemaining = (stageRemaining ?? 0) + delta;
+    const nextRemaining = Math.max(0, (stageRemaining ?? 0) + delta);
+    if (stageEndsAtRef.current !== null) {
+      stageEndsAtRef.current = Math.max(
+        Date.now(),
+        stageEndsAtRef.current + delta * 1000
+      );
+    }
     setStageTotalSeconds((prev) => (prev ?? 0) + delta);
     setStageRemaining(nextRemaining);
     if (isPlaying && restNotificationEnabled && nextRemaining > 0) {

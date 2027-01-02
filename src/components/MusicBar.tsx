@@ -178,8 +178,12 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate leading-tight">
                   {nowPlaying.native
                     ? needsAndroidPermission
-                      ? 'Grant access for live track info'
-                      : 'Nothing playing right now'
+                      ? nowPlaying.isPlaying
+                        ? 'Playing · Grant access for track info'
+                        : 'Grant access for live track info'
+                      : nowPlaying.isPlaying
+                        ? 'Playing audio'
+                        : 'Nothing playing right now'
                     : 'Open app for playback'}
                 </div>
               </>
@@ -199,6 +203,8 @@ export const MusicBar: React.FC<MusicBarProps> = ({ compact = false, onStatus })
           <button
             type="button"
             aria-label={nowPlaying.isPlaying ? 'Pause music' : 'Play or pause music'}
+            aria-pressed={nowPlaying.isPlaying}
+            title={nowPlaying.isPlaying ? 'Pause music' : 'Play music'}
             onClick={() => void handleCommand('playPause')}
             className="h-8 w-8 rounded-lg bg-emerald-800 dark:bg-emerald-500 text-white dark:text-kaizen-cta-ink flex items-center justify-center"
           >

@@ -1,4 +1,5 @@
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { isNativeApp } from './pwa';
 
 export function playTimerBeep(): void {
   try {
@@ -99,6 +100,7 @@ export function playRepTick(): void {
 }
 
 export function triggerHaptic(type: 'light' | 'success' = 'light'): void {
+  if (!isNativeApp()) return;
   try {
     if (type === 'success') {
       Haptics.notification({ type: NotificationType.Success }).catch(() => {});

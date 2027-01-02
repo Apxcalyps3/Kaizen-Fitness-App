@@ -56,6 +56,7 @@ import {
   speakCue,
 } from '../utils/voiceCoach';
 import { STRAVA_UPLOAD_URL, exportRouteGpx, exportRouteTcx } from '../utils/stravaExport';
+import { isNativeApp } from '../utils/pwa';
 import { LiveRouteMap } from './LiveRouteMap';
 import { MusicBar } from './MusicBar';
 
@@ -231,6 +232,7 @@ export const OutdoorTrackerModal: React.FC<OutdoorTrackerModalProps> = ({
       }
 
       // Native Capacitor Haptics.vibrate({ duration }) motor sequence
+      if (!isNativeApp()) return;
       let offsetMs = 0;
       for (let i = 0; i < pattern.length; i += 2) {
         const dur = pattern[i];
